@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "rlskeletons",
+	"version": "${version}",
+	"name": "RL Skeletons",
+	"description": "Replaces the skeleton's bow AI with a PPO-trained policy.",
+	"authors": [
+		"Dhruva Cheethirala"
+	],
+	"icon": "assets/rlskeletons/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"io.github.dhruvac.rlskeletons.RLSkeletons"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

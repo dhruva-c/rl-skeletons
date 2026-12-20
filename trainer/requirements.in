@@ -1,0 +1,9 @@
+# Top-level trainer dependencies. Pinned, resolved set lives in requirements.txt
+# (regenerate with: uv pip compile requirements.in -o requirements.txt --python-version 3.12).
+gymnasium
+stable-baselines3
+torch
+onnx
+onnxruntime
+tensorboard
+numpy

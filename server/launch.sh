@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Usage: server/launch.sh N
+# Recreates server/instances/0..N-1 from server/template/ with unique ports and starts each headless.
+set -euo pipefail
+
+N="${1:?usage: launch.sh N}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/config.env"
+[[ -d "$HERE/template" ]] || { echo "No template; run server/setup.sh first." >&2; exit 1; }
+mkdir -p "$HERE/instances"
+
+for ((i = 0; i < N; i++)); do
+  INST="$HERE/instances/$i"
+  if [[ -f "$INST/server.pid" ]] && kill -0 "$(cat "$INST/server.pid")" 2>/dev/null; then
+    echo "instance $i already running (pid $(cat "$INST/server.pid")); run server/stop.sh first" >&2
+    exit 1
+  fi
+  rm -rf "$INST"
+  cp -Rc "$HERE/template" "$INST"   # -c: APFS clone, near-free copy
+  GAME_PORT=$((GAME_PORT_BASE + i))
+  RCON_PORT=$((RCON_PORT_BASE + i))
+  BRIDGE_PORT=$((BRIDGE_PORT_BASE + i))
+  sed -i '' -e "s/GAME_PORT/$GAME_PORT/" -e "s/RCON_PORT/$RCON_PORT/" "$INST/server.properties"
+  echo "$BRIDGE_PORT" > "$INST/bridge_port"   # consumed by the mod config from milestone 3
+  (cd "$INST" && { nohup java "-Xms$JVM_MEMORY" "-Xmx$JVM_MEMORY" -jar fabric-server-launch.jar nogui \
+      > console.log 2>&1 < /dev/null & echo $! > server.pid; })
+  echo "instance $i: pid $(cat "$INST/server.pid"), game $GAME_PORT, rcon $RCON_PORT, bridge $BRIDGE_PORT"
+done

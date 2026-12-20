@@ -1,0 +1,7 @@
+{
+  "mode": "vanilla",
+  "speed_mode": "rate",
+  "tick_rate": 20,
+  "difficulty": "hard",
+  "log_player_hits": true
+}

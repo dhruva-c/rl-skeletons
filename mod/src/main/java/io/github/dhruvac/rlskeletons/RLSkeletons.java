@@ -6,6 +6,7 @@ import io.github.dhruvac.rlskeletons.arena.ArenaManager;
 import io.github.dhruvac.rlskeletons.ai.FixedActionPolicy;
 import io.github.dhruvac.rlskeletons.ai.SkeletonPolicy;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
+import io.github.dhruvac.rlskeletons.diag.PlayerHitLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -41,6 +42,9 @@ public class RLSkeletons implements ModInitializer {
 			} catch (IOException e) {
 				throw new UncheckedIOException("Could not open bridge port " + config.bridgePort, e);
 			}
+		}
+		if (config.logPlayerHits) {
+			new PlayerHitLogger().register();
 		}
 		if (policy == null) {
 			// infer (and vanilla, where it is never used): fixed policy until the ONNX policy (M7) exists.

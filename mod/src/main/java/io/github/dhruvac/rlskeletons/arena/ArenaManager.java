@@ -83,6 +83,7 @@ public final class ArenaManager {
 	private float skeletonHealth;
 	private @Nullable AbstractSkeleton skeleton;
 	private @Nullable ServerPlayer opponent;
+	private @Nullable OpponentController controller;
 
 	public ArenaManager(RLConfig config, @Nullable BridgePolicy policy) throws IOException {
 		this.config = config;
@@ -227,6 +228,9 @@ public final class ArenaManager {
 
 		this.resetOpponent(opp, opponentPos, opponentYaw, armor, rng.nextLong());
 		this.skeleton = this.spawnSkeleton(skeletonPos, skeletonYaw, rng.nextLong(), opp);
+		RandomSource controllerRng = RandomSource.create(rng.nextLong());
+		this.controller = new OpponentController(OpponentController.Params.sample(this.curriculumLevel, controllerRng, this.config),
+			controllerRng, new CarpetOpponent(opp), this.config);
 
 		this.events.clear();
 		this.arrows.clear();
@@ -238,8 +242,8 @@ public final class ArenaManager {
 		this.skeletonHealth = this.skeleton.getHealth();
 		this.lastAction = Action.HOLD;
 		this.state = State.RUNNING;
-		RLSkeletons.LOGGER.info("Episode {} seed {} level {}: skeleton {} opponent {} armor {}",
-			this.episode, this.seed, this.curriculumLevel, fmt(skeletonPos), fmt(opponentPos), armor);
+		RLSkeletons.LOGGER.info("Episode {} seed {} level {}: skeleton {} opponent {} armor {} params {}",
+			this.episode, this.seed, this.curriculumLevel, fmt(skeletonPos), fmt(opponentPos), armor, this.controller.params().toJson());
 
 		JsonObject msg = new JsonObject();
 		msg.addProperty("type", "obs");
@@ -247,7 +251,10 @@ public final class ArenaManager {
 		msg.addProperty("seed", this.seed);
 		msg.addProperty("seq", ++this.seq);
 		msg.add("obs", EnvBridge.toJson(this.observe()));
-		msg.add("info", this.info());
+		JsonObject info = this.info();
+		info.add("opponent", this.controller.params().toJson());
+		info.addProperty("armor", armor);
+		msg.add("info", info);
 		this.bridge.send(msg);
 		this.awaitAction();
 	}
@@ -262,6 +269,9 @@ public final class ArenaManager {
 		this.events.kill = kill ? 1 : 0;
 		boolean terminated = death || kill;
 		boolean truncated = !terminated && this.episodeTicks >= this.config.episodeTimeoutTicks;
+		if (!terminated && sk != null && this.controller != null && this.opponent != null) {
+			this.controller.tick(this.opponent, sk);
+		}
 		if (!terminated && sk != null) {
 			this.ticksSinceSeen = sk.getSensing().hasLineOfSight(this.opponent) ? 0 : this.ticksSinceSeen + 1;
 		}
@@ -279,6 +289,12 @@ public final class ArenaManager {
 		msg.add("events", this.events.toJson());
 		JsonObject info = this.info();
 		info.add("shots", this.events.shots.deepCopy());
+		if ((terminated || truncated) && this.controller != null) {
+			info.add("opponent_stats", this.controller.stats());
+			if (this.config.logOpponent) {
+				RLSkeletons.LOGGER.info("rlskeletons-opponent {}", this.controller.stats());
+			}
+		}
 		msg.add("info", info);
 		this.events.clear();
 		this.bridge.send(msg);
@@ -333,6 +349,10 @@ public final class ArenaManager {
 			}
 			this.skeleton.discard();
 			this.skeleton = null;
+		}
+		if (this.controller != null) {
+			this.controller.stop();
+			this.controller = null;
 		}
 		this.arrows.clear();
 		this.state = State.IDLE;

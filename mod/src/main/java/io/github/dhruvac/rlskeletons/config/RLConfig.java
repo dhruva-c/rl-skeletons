@@ -58,10 +58,28 @@ public final class RLConfig {
 	/** Minimum distance between a spawn position and the arena walls. */
 	public double spawnWallMargin = 2.0;
 
+	// Opponent controller (spec §8). Ranges are [min, max], sampled uniformly per episode.
+	/** Beyond this distance the opponent chases; within it, it fights. */
+	public double opponentChaseDistance = 3.0;
+	/** The opponent swings only within this distance. */
+	public double opponentAttackReach = 3.0;
+	/** Swing once the sword's attack strength (cooldown) reaches this fraction. */
+	public double opponentAttackStrength = 0.9;
+	/** The shield is raised only while the skeleton is farther away than this. */
+	public double opponentShieldMinDistance = 6.0;
+	public double[] opponentPSwitch = {0.03, 0.15};
+	public double[] opponentJumpRate = {0.0, 0.05};
+	public double[] opponentShieldProb = {0.0, 0.6};
+	public double[] opponentReactionTicks = {0, 6};
+
 	/** Log each skeleton's goal list whenever its weapon goal is reassessed. */
 	public boolean logGoals = false;
 	/** Log lead and distance for every shot. */
 	public boolean logShots = false;
+	/** Log every hit taken or dealt by a player (M4 fake-vs-real comparison). */
+	public boolean logPlayerHits = false;
+	/** Log the opponent controller's per-episode statistics. */
+	public boolean logOpponent = false;
 
 	private static final Gson GSON = new GsonBuilder()
 		.setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
@@ -103,6 +121,14 @@ public final class RLConfig {
 		}
 		if (!this.obsMode.equals("vanilla") && !this.obsMode.equals("fair")) {
 			throw new IllegalArgumentException("obs_mode must be vanilla or fair (full is not implemented), got " + this.obsMode);
+		}
+		if (this.curriculumLevel < 1 || this.curriculumLevel > 5) {
+			throw new IllegalArgumentException("curriculum_level must be 1-5, got " + this.curriculumLevel);
+		}
+		for (double[] range : new double[][] {this.opponentPSwitch, this.opponentJumpRate, this.opponentShieldProb, this.opponentReactionTicks}) {
+			if (range == null || range.length != 2 || range[0] > range[1]) {
+				throw new IllegalArgumentException("opponent parameter ranges must be [min, max]");
+			}
 		}
 		if (this.fixedAction == null || this.fixedAction.length != 3) {
 			throw new IllegalArgumentException("fixed_action must have 3 entries, got " + Arrays.toString(this.fixedAction));

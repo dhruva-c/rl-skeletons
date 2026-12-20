@@ -7,3 +7,4 @@ onnx
 onnxruntime
 tensorboard
 numpy
+matplotlib

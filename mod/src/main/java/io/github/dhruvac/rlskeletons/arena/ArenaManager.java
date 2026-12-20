@@ -22,6 +22,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -190,6 +191,16 @@ public final class ArenaManager {
 		if (msg.has("curriculum_level") && !msg.get("curriculum_level").isJsonNull()) {
 			this.curriculumLevel = msg.get("curriculum_level").getAsInt();
 		}
+		if (msg.has("difficulty") && !msg.get("difficulty").isJsonNull()) {
+			// Skeletons read the difficulty when their weapon goal is set up (attack interval), and the
+			// arena spawns a fresh skeleton every episode, so switching between episodes is safe.
+			Difficulty difficulty = Difficulty.byName(msg.get("difficulty").getAsString());
+			if (difficulty == null) {
+				RLSkeletons.LOGGER.error("Unknown difficulty '{}' in reset; keeping {}", msg.get("difficulty").getAsString(), this.server.getWorldData().getDifficulty());
+			} else if (difficulty != this.server.getWorldData().getDifficulty()) {
+				this.server.setDifficulty(difficulty, true);
+			}
+		}
 		this.state = State.RESETTING;
 		this.tryFinishReset();
 	}
@@ -254,6 +265,8 @@ public final class ArenaManager {
 		JsonObject info = this.info();
 		info.add("opponent", this.controller.params().toJson());
 		info.addProperty("armor", armor);
+		info.addProperty("difficulty", this.server.getWorldData().getDifficulty().getSerializedName());
+		info.addProperty("mode", this.config.mode);
 		msg.add("info", info);
 		this.bridge.send(msg);
 		this.awaitAction();

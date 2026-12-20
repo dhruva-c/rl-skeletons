@@ -50,10 +50,14 @@ class SkeletonArenaEnv(gym.Env):
             self._episode_index = 0
         if options and "curriculum_level" in options:
             self.curriculum_level = int(options["curriculum_level"])
+        difficulty = options.get("difficulty") if options else None  # "normal"/"hard"; None keeps the server's
         episode_seed = self._base_seed + self._episode_index
         self._episode_index += 1
         client = self._bridge()
-        client.send({"type": "reset", "seed": episode_seed, "curriculum_level": self.curriculum_level})
+        reset_msg = {"type": "reset", "seed": episode_seed, "curriculum_level": self.curriculum_level}
+        if difficulty is not None:
+            reset_msg["difficulty"] = difficulty
+        client.send(reset_msg)
         msg = client.recv()
         if msg.get("type") != "obs":
             raise BridgeError(f"expected obs after reset, got {msg.get('type')}")

@@ -1,0 +1,10 @@
+{
+  "mode": "vanilla",
+  "decision_interval": 4,
+  "obs_mode": "vanilla",
+  "curriculum_level": 1,
+  "difficulty": "hard",
+  "episode_timeout_ticks": 1200,
+  "seed": 0,
+  "speed_mode": "sprint"
+}

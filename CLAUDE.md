@@ -39,7 +39,8 @@ A Fabric mod for Minecraft Java Edition that replaces the vanilla skeleton's bow
 - M4 opponent level check (4 servers running): `cd trainer && .venv/bin/python opponent_check.py --servers 4 --episodes 16`
 - Throughput benchmark (1/4/6 servers, sprint vs rate): `server/checks/m3_benchmark.sh [seconds_per_run] [cooldown]` → `runs/bench/`
 - Train: `cd trainer && python train.py --servers N --curriculum 1 --run-name <name>`
-- Evaluate: `cd trainer && python evaluate.py ...`
+- Vanilla baseline: `MOD_CONFIG=$PWD/server/vanilla_mod_config.json server/launch.sh 4 && cd trainer && .venv/bin/python evaluate.py --policy vanilla --servers 4` → `runs/eval/vanilla/` (500 episodes × levels 1–5 × Normal/Hard, ~10 min)
+- Evaluate: `cd trainer && .venv/bin/python evaluate.py ...`
 - Export: `cd trainer && python export_onnx.py ...`
 - TensorBoard: `tensorboard --logdir runs/`
 

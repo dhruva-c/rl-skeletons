@@ -1,6 +1,14 @@
 package io.github.dhruvac.rlskeletons;
 
+import io.github.dhruvac.rlskeletons.ai.Action;
+import io.github.dhruvac.rlskeletons.ai.FixedActionPolicy;
+import io.github.dhruvac.rlskeletons.ai.SkeletonPolicy;
+import io.github.dhruvac.rlskeletons.config.RLConfig;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -8,8 +16,27 @@ public class RLSkeletons implements ModInitializer {
 	public static final String MOD_ID = "rlskeletons";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
+	private static RLConfig config;
+	private static SkeletonPolicy policy;
+
 	@Override
 	public void onInitialize() {
-		LOGGER.info("RL Skeletons loaded");
+		Path file = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".json");
+		try {
+			config = RLConfig.load(file);
+		} catch (IOException e) {
+			throw new UncheckedIOException("Failed to load " + file, e);
+		}
+		// M2: the fixed policy stands in for both modes until the bridge (M3) and ONNX policy (M7) exist.
+		policy = new FixedActionPolicy(Action.of(config.fixedAction));
+		LOGGER.info("RL Skeletons loaded: mode={}, decision_interval={}, policy={}", config.mode, config.decisionInterval, policy);
+	}
+
+	public static RLConfig config() {
+		return config;
+	}
+
+	public static SkeletonPolicy policy() {
+		return policy;
 	}
 }

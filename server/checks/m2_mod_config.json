@@ -1,0 +1,6 @@
+{
+  "mode": "infer",
+  "fixed_action": [2, 1, 2],
+  "log_goals": true,
+  "log_shots": true
+}

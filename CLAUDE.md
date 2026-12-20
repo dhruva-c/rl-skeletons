@@ -30,6 +30,8 @@ A Fabric mod for Minecraft Java Edition that replaces the vanilla skeleton's bow
 - Stop servers: `server/stop.sh`
 - Send an RCON command: `python3 server/rcon.py --port 25700 --password rlskeletons <command>` (ports/password in `server/config.env`)
 - TPS check: `python3 server/tps_check.py [--instance 0]`
+- M2 hook check: `MOD_CONFIG=$PWD/server/checks/m2_mod_config.json server/launch.sh 1 && python3 server/checks/m2_hook_check.py && server/stop.sh`
+- Dev client: `cd mod && ./gradlew runClient` (mod config at `mod/run/config/rlskeletons.json`)
 - Python env: `cd trainer && uv venv --python 3.12 .venv && uv pip install --python .venv -r requirements.txt`
 - Train: `cd trainer && python train.py --servers N --curriculum 1 --run-name <name>`
 - Evaluate: `cd trainer && python evaluate.py ...`

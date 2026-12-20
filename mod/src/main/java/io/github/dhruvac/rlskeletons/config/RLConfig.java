@@ -1,0 +1,87 @@
+package io.github.dhruvac.rlskeletons.config;
+
+import com.google.gson.FieldNamingPolicy;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Locale;
+
+/**
+ * Contents of {@code config/rlskeletons.json} (spec §5.1). Missing fields take the defaults below;
+ * the file is rewritten on load so it always lists every option.
+ */
+public final class RLConfig {
+	public enum Mode { TRAIN, INFER, VANILLA }
+
+	/** train | infer | vanilla */
+	public String mode = "infer";
+	/** Ticks between policy decisions; the chosen action is repeated in between. */
+	public int decisionInterval = 4;
+	public int bridgePort = 25800;
+	/** vanilla | fair | full */
+	public String obsMode = "vanilla";
+	public int curriculumLevel = 1;
+	public String difficulty = "hard";
+	public int episodeTimeoutTicks = 1200;
+	public long seed = 0;
+	/** Strafe input magnitude for movement tactics. Vanilla RangedBowAttackGoal uses 0.5. */
+	public float strafeSpeed = 0.5F;
+	/** Horizontal search distance when retreat is blocked and the skeleton pathfinds away. */
+	public int retreatPathDistance = 16;
+	/** Speed modifier for pathfinding moves (approach without line of sight, blocked retreat). Vanilla uses 1.0. */
+	public double pathSpeed = 1.0;
+	/**
+	 * Action used by the fixed (hard-coded) policy, [movement, fire, lead bin]. Used until the bridge (M3)
+	 * and ONNX policy (M7) exist. Default: strafe left, release when drawn, lead 0.5 s.
+	 */
+	public int[] fixedAction = {2, 1, 2};
+	/** Log each skeleton's goal list whenever its weapon goal is reassessed. */
+	public boolean logGoals = false;
+	/** Log lead and distance for every shot. */
+	public boolean logShots = false;
+
+	private static final Gson GSON = new GsonBuilder()
+		.setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
+		.setPrettyPrinting()
+		.create();
+
+	public RLConfig() {
+	}
+
+	public Mode mode() {
+		return Mode.valueOf(this.mode.toUpperCase(Locale.ROOT));
+	}
+
+	public static RLConfig load(Path file) throws IOException {
+		RLConfig config = new RLConfig();
+		if (Files.exists(file)) {
+			try (Reader reader = Files.newBufferedReader(file)) {
+				RLConfig read = GSON.fromJson(reader, RLConfig.class);
+				if (read != null) {
+					config = read;
+				}
+			}
+		}
+		config.validate();
+		Files.createDirectories(file.getParent());
+		try (Writer writer = Files.newBufferedWriter(file)) {
+			GSON.toJson(config, writer);
+		}
+		return config;
+	}
+
+	private void validate() {
+		this.mode(); // throws on an unknown mode
+		if (this.decisionInterval < 1) {
+			throw new IllegalArgumentException("decision_interval must be >= 1");
+		}
+		if (this.fixedAction == null || this.fixedAction.length != 3) {
+			throw new IllegalArgumentException("fixed_action must have 3 entries, got " + Arrays.toString(this.fixedAction));
+		}
+	}
+}

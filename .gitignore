@@ -1,0 +1,32 @@
+# Build output
+.gradle/
+build/
+out/
+mod/run/
+*.class
+
+# Jars: keep only the Gradle wrapper
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# Minecraft servers, worlds, logs (downloaded or generated, never committed)
+server/template/
+server/instances/
+world/
+logs/
+crash-reports/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Training output
+runs/
+
+# Editors and macOS
+.idea/
+.vscode/
+*.iml
+.DS_Store

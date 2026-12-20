@@ -79,7 +79,7 @@ Other config: `decision_interval` (default 4), `bridge_port`, `obs_mode` (`vanil
 - **`EnvBridge`** (train): TCP server on `bridge_port`, lockstep protocol (§10).
 - **`OnnxPolicy`** (infer): loads `policy.onnx` from the mod's resources or config dir; batches all skeletons' observations per tick.
 
-## 6. Observation (OBS_DIM = 43)
+## 6. Observation (OBS_DIM = 44)
 
 Built only while the skeleton has a target. Everything in the skeleton's local frame: rotate horizontally so +forward points from skeleton to target; "left" is +left. Clip every feature to [−1, 1] after scaling. Define the layout once in a shared constants file on each side (Java and Python) with a version number, and assert dimensions at connect time.
 
@@ -103,11 +103,12 @@ Built only while the skeleton has a target. Everything in the skeleton's local f
 | 36–40 | previous movement tactic | one-hot |
 | 41 | previous fire decision | 0/1 |
 | 42 | previous lead bin | index / 5 |
+| 43 | skeleton currently has this target (added 2026-12-20, see DECISIONS.md) | 0/1 |
 
 **`obs_mode`:**
 - `vanilla` (default): the above, with the target's live state while vanilla has it targeted (matches vanilla's information, including its brief tracking after losing sight).
 - `fair`: when line of sight is lost, features 0–9 freeze at their last-seen values.
-- `full`: append extra features (target attack-cooldown progress, invulnerability ticks) after index 42. Optional; implement last.
+- `full`: append extra features (target attack-cooldown progress, invulnerability ticks) after index 43. Optional; implement last.
 
 ## 7. Action: `MultiDiscrete([5, 2, 6])`
 
@@ -165,7 +166,7 @@ Then apply vanilla's aim math (gravity correction from horizontal distance, spee
 
 - **Server world:** superflat, `doMobSpawning false`, `doDaylightCycle false`, time = midnight, `naturalRegeneration false`, `doMobLoot false`, `doWeatherCycle false`, difficulty from config (default Hard). Force-load the arena chunks. Small view/simulation distance.
 - **Arena:** 40×40 blocks, enclosed by barrier-block walls at least 4 high. Flat floor.
-- **Spawn:** skeleton (with bow) and opponent at uniformly random positions inside the arena, 8–20 blocks apart, at least 2 blocks from walls, random facing. Set the skeleton's target to the opponent immediately.
+- **Spawn:** skeleton (with bow) and opponent at uniformly random positions inside the arena, 8–16 blocks apart (max = follow range; changed from 20, see DECISIONS.md), at least 2 blocks from walls, random facing. Set the skeleton's target to the opponent immediately.
 - **End:** skeleton dies (terminated), opponent dies (terminated), or `episode_timeout_ticks` (1200) reached (truncated).
 - **Reset:** remove all arrows and items in the arena, remove/respawn skeleton, restore/respawn opponent (full health, loadout), new random positions. Seed = base seed + episode counter, logged per episode.
 - **Speed:** run the server as fast as possible (highest allowed `/tick rate`, or repeated `/tick sprint`); benchmark both in milestone 3 and record which is faster in `DECISIONS.md`.
@@ -179,11 +180,11 @@ Then apply vanilla's aim math (gravity correction from horizontal distance, spee
   // Python -> mod: start a new episode
   {"type": "reset", "seed": 1234, "curriculum_level": 3}
   // mod -> Python: first observation of the episode
-  {"type": "obs", "episode": 17, "obs": [43 floats]}
+  {"type": "obs", "episode": 17, "obs": [44 floats]}
   // Python -> mod: action for the current decision
   {"type": "act", "action": [m, f, l]}
   // mod -> Python: after decision_interval ticks
-  {"type": "step", "obs": [43 floats], "terminated": false, "truncated": false,
+  {"type": "step", "obs": [44 floats], "terminated": false, "truncated": false,
    "events": {"damage_dealt": 0.0, "damage_taken": 0.0, "kill": 0, "death": 0,
               "arrows_fired": 0, "arrows_missed": 0},
    "info": {"distance": 12.3, "shots": [{"lead": 0.5, "distance": 14.1}]}}
@@ -193,7 +194,7 @@ Then apply vanilla's aim math (gravity correction from horizontal distance, spee
 
 ## 11. Trainer (Python)
 
-- `trainer/env.py`: Gymnasium env `SkeletonArenaEnv(port)`; `observation_space = Box(-1, 1, (43,))`, `action_space = MultiDiscrete([5, 2, 6])`. `reset(seed)` sends `reset`; `step(action)` sends `act`, waits for `step`, computes reward.
+- `trainer/env.py`: Gymnasium env `SkeletonArenaEnv(port)`; `observation_space = Box(-1, 1, (44,))`, `action_space = MultiDiscrete([5, 2, 6])`. `reset(seed)` sends `reset`; `step(action)` sends `act`, waits for `step`, computes reward.
 - Reward weights (config, defaults):
 
   | Event | Weight |

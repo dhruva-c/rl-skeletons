@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
- * Builds the 43-float observation (spec §6) in the skeleton's local frame: forward = horizontal
+ * Builds the 44-float observation (spec §6) in the skeleton's local frame: forward = horizontal
  * direction from skeleton to target, left = forward rotated 90° to the left, up = +y. In Minecraft
  * coordinates (x east, z south) left of (fx, fz) is (fz, −fx). Every feature is clipped to [−1, 1].
  *
@@ -27,6 +27,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
  *  13 skeleton health | 14 target health | 15 line of sight | 16 ticks since seen /60
  *  17 draw progress /20 | 18 cooldown / attack interval | 19-34 rays /16 | 35 height diff /8
  *  36-40 previous movement | 41 previous fire | 42 previous lead bin /5
+ *  43 skeleton has this target (vanilla targeting; actions only take effect while 1)
  */
 public final class ObservationBuilder {
 	public static final int RAYS = 16;
@@ -117,6 +118,7 @@ public final class ObservationBuilder {
 		o[36 + previous.movement()] = 1.0F;
 		o[41] = previous.fire();
 		o[42] = s(previous.leadBin(), ActionSpace.DIMS[2] - 1);
+		o[43] = b(skeleton.getTarget() == target); // not frozen in "fair": it is the skeleton's own state
 		return o;
 	}
 

@@ -4,8 +4,8 @@ Bump PROTOCOL_VERSION on both sides whenever the message format, observation lay
 space changes; the handshake refuses mismatches.
 """
 
-PROTOCOL_VERSION = 1
-OBS_DIM = 43
+PROTOCOL_VERSION = 2
+OBS_DIM = 44
 ACTION_DIMS = [5, 2, 6]
 
 MOVEMENTS = ["approach", "retreat", "strafe_left", "strafe_right", "hold"]
@@ -22,6 +22,6 @@ OBS_NAMES = (
     + [f"ray_{i}" for i in range(16)]
     + ["height_diff"]
     + [f"prev_move_{m}" for m in MOVEMENTS]
-    + ["prev_fire", "prev_lead_bin"]
+    + ["prev_fire", "prev_lead_bin", "has_target"]
 )
 assert len(OBS_NAMES) == OBS_DIM

@@ -53,7 +53,8 @@ public final class RLConfig {
 	/** Barrier wall height above the floor. */
 	public int arenaWallHeight = 6;
 	public double spawnMinDistance = 8.0;
-	public double spawnMaxDistance = 20.0;
+	/** Keep ≤ the skeleton's follow range (16) so every episode starts with a target. */
+	public double spawnMaxDistance = 16.0;
 	/** Minimum distance between a spawn position and the arena walls. */
 	public double spawnWallMargin = 2.0;
 

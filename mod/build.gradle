@@ -37,7 +37,9 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-	// Carpet: loaded in runServer/runClient for development, never a dependency of the built jar.
+	// Carpet: compiled against (train/vanilla-mode opponent code only) and loaded in runServer/runClient,
+	// but never a dependency of the built jar (spec §2).
+	compileOnly "maven.modrinth:carpet:${project.carpet_version}"
 	localRuntime "maven.modrinth:carpet:${project.carpet_version}"
 }
 

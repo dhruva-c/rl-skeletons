@@ -3,7 +3,7 @@ package io.github.dhruvac.rlskeletons.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.github.dhruvac.rlskeletons.RLSkeletons;
-import io.github.dhruvac.rlskeletons.ai.AimOffsetHolder;
+import io.github.dhruvac.rlskeletons.ai.RLSkeletonAccess;
 import io.github.dhruvac.rlskeletons.ai.RLSkeletonGoal;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
 import java.util.stream.Collectors;
@@ -28,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AbstractSkeleton.class)
-public abstract class AbstractSkeletonMixin extends Monster implements AimOffsetHolder {
+public abstract class AbstractSkeletonMixin extends Monster implements RLSkeletonAccess {
 	@Shadow
 	@Final
 	private RangedBowAttackGoal<AbstractSkeleton> bowGoal;
@@ -95,6 +95,12 @@ public abstract class AbstractSkeletonMixin extends Monster implements AimOffset
 	@Unique
 	private static String rlskeletons$goalName(Class<?> type) {
 		return type.isAnonymousClass() ? type.getSuperclass().getSimpleName() : type.getSimpleName();
+	}
+
+	@Override
+	public @Nullable RLSkeletonGoal rlskeletons$goal() {
+		RLSkeletonGoal goal = this.rlskeletons$goal;
+		return goal != null && this.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.getGoal() == goal) ? goal : null;
 	}
 
 	@Override

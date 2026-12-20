@@ -2,7 +2,7 @@ package io.github.dhruvac.rlskeletons.ai;
 
 /** Action space shared with the Python trainer: MultiDiscrete([5, 2, 6]) (spec §7). */
 public final class ActionSpace {
-	public static final int[] DIMS = {5, 2, 6};
+	public static final int[] DIMS = io.github.dhruvac.rlskeletons.Protocol.ACTION_DIMS;
 
 	public static final int APPROACH = 0;
 	public static final int RETREAT = 1;

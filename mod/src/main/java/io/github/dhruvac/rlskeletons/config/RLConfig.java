@@ -40,6 +40,23 @@ public final class RLConfig {
 	 * and ONNX policy (M7) exist. Default: strafe left, release when drawn, lead 0.5 s.
 	 */
 	public int[] fixedAction = {2, 1, 2};
+	/** Train/vanilla server speed: "rate" (/tick rate tick_rate) or "sprint" (/tick sprint, unbounded). */
+	public String speedMode = "sprint";
+	/** Tick rate for speed_mode "rate"; 10000 is the game's maximum. */
+	public float tickRate = 10000.0F;
+	/** How long the server tick waits for Python before logging an error and holding the last action. */
+	public int bridgeTimeoutMs = 30000;
+	/** Name of the Carpet fake player used as the opponent. */
+	public String opponentName = "opponent";
+	/** Arena interior is arena_size x arena_size blocks, centred on (0, 0). */
+	public int arenaSize = 40;
+	/** Barrier wall height above the floor. */
+	public int arenaWallHeight = 6;
+	public double spawnMinDistance = 8.0;
+	public double spawnMaxDistance = 20.0;
+	/** Minimum distance between a spawn position and the arena walls. */
+	public double spawnWallMargin = 2.0;
+
 	/** Log each skeleton's goal list whenever its weapon goal is reassessed. */
 	public boolean logGoals = false;
 	/** Log lead and distance for every shot. */
@@ -79,6 +96,12 @@ public final class RLConfig {
 		this.mode(); // throws on an unknown mode
 		if (this.decisionInterval < 1) {
 			throw new IllegalArgumentException("decision_interval must be >= 1");
+		}
+		if (!this.speedMode.equals("rate") && !this.speedMode.equals("sprint")) {
+			throw new IllegalArgumentException("speed_mode must be rate or sprint, got " + this.speedMode);
+		}
+		if (!this.obsMode.equals("vanilla") && !this.obsMode.equals("fair")) {
+			throw new IllegalArgumentException("obs_mode must be vanilla or fair (full is not implemented), got " + this.obsMode);
 		}
 		if (this.fixedAction == null || this.fixedAction.length != 3) {
 			throw new IllegalArgumentException("fixed_action must have 3 entries, got " + Arrays.toString(this.fixedAction));

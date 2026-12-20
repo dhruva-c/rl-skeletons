@@ -1,6 +1,8 @@
 package io.github.dhruvac.rlskeletons;
 
 import io.github.dhruvac.rlskeletons.ai.Action;
+import io.github.dhruvac.rlskeletons.ai.BridgePolicy;
+import io.github.dhruvac.rlskeletons.arena.ArenaManager;
 import io.github.dhruvac.rlskeletons.ai.FixedActionPolicy;
 import io.github.dhruvac.rlskeletons.ai.SkeletonPolicy;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
@@ -27,8 +29,23 @@ public class RLSkeletons implements ModInitializer {
 		} catch (IOException e) {
 			throw new UncheckedIOException("Failed to load " + file, e);
 		}
-		// M2: the fixed policy stands in for both modes until the bridge (M3) and ONNX policy (M7) exist.
-		policy = new FixedActionPolicy(Action.of(config.fixedAction));
+		RLConfig.Mode mode = config.mode();
+		if (mode == RLConfig.Mode.TRAIN || mode == RLConfig.Mode.VANILLA) {
+			if (!FabricLoader.getInstance().isModLoaded("carpet")) {
+				throw new IllegalStateException("mode " + config.mode + " needs the Carpet mod (the opponent is a Carpet fake player)");
+			}
+			BridgePolicy bridgePolicy = mode == RLConfig.Mode.TRAIN ? new BridgePolicy() : null;
+			policy = bridgePolicy;
+			try {
+				new ArenaManager(config, bridgePolicy).register();
+			} catch (IOException e) {
+				throw new UncheckedIOException("Could not open bridge port " + config.bridgePort, e);
+			}
+		}
+		if (policy == null) {
+			// infer (and vanilla, where it is never used): fixed policy until the ONNX policy (M7) exists.
+			policy = new FixedActionPolicy(Action.of(config.fixedAction));
+		}
 		LOGGER.info("RL Skeletons loaded: mode={}, decision_interval={}, policy={}", config.mode, config.decisionInterval, policy);
 	}
 

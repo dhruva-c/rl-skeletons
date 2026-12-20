@@ -33,6 +33,7 @@ public class RLSkeletonGoal extends Goal {
 	private int ticksUntilDecision;
 	private int cooldown;
 	private int ticksSinceSeen;
+	private float lastShotLeadSeconds;
 
 	public RLSkeletonGoal(AbstractSkeleton mob, RLConfig config) {
 		this.mob = mob;
@@ -44,6 +45,20 @@ public class RLSkeletonGoal extends Goal {
 	/** Same value vanilla gives RangedBowAttackGoal.setMinAttackInterval in reassessWeaponGoal. */
 	public void setAttackInterval(int ticks) {
 		this.attackInterval = ticks;
+	}
+
+	/** Ticks left before the bow can be drawn again (0 when ready). */
+	public int cooldownRemaining() {
+		return Math.max(0, this.cooldown);
+	}
+
+	public int attackInterval() {
+		return this.attackInterval;
+	}
+
+	/** Lead used by the most recent shot (read by the arena when the arrow appears). */
+	public float lastShotLeadSeconds() {
+		return this.lastShotLeadSeconds;
 	}
 
 	@Override
@@ -89,8 +104,11 @@ public class RLSkeletonGoal extends Goal {
 		boolean lineOfSight = this.mob.getSensing().hasLineOfSight(target);
 		this.ticksSinceSeen = lineOfSight ? 0 : this.ticksSinceSeen + 1;
 
-		if (--this.ticksUntilDecision <= 0) {
-			this.action = RLSkeletons.policy().decide(this.mob, target);
+		SkeletonPolicy policy = RLSkeletons.policy();
+		if (policy.externallyTimed()) {
+			this.action = policy.decide(this.mob, target);
+		} else if (--this.ticksUntilDecision <= 0) {
+			this.action = policy.decide(this.mob, target);
 			this.ticksUntilDecision = this.config.decisionInterval;
 		}
 
@@ -117,7 +135,8 @@ public class RLSkeletonGoal extends Goal {
 		// player's deltaMovement is not its real motion).
 		Vec3 velocity = new Vec3(target.getX() - target.xo, target.getY() - target.yo, target.getZ() - target.zo);
 		float leadTicks = this.action.leadSeconds() * 20.0F;
-		AimOffsetHolder aim = (AimOffsetHolder) this.mob;
+		RLSkeletonAccess aim = (RLSkeletonAccess) this.mob;
+		this.lastShotLeadSeconds = this.action.leadSeconds(); // set before the arrow spawns (the arena reads it then)
 		aim.rlskeletons$setAimOffset(velocity.scale(leadTicks));
 		try {
 			this.mob.performRangedAttack(target, BowItem.getPowerForTime(pullTime));

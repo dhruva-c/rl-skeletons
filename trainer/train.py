@@ -127,7 +127,7 @@ def main() -> None:
     p.add_argument("--curriculum-window", type=int, default=300, help="episodes")
     p.add_argument("--promote-win-rate", type=float, default=0.8)
     p.add_argument("--plateau-delta", type=float, default=0.02)
-    p.add_argument("--plateau-patience", type=int, default=20, help="rollouts without improvement")
+    p.add_argument("--plateau-patience", type=int, default=60, help="rollouts without improvement")
     p.add_argument("--min-level-steps", type=int, default=1_000_000)
     p.add_argument("--torch-threads", type=int, default=2, help="keep CPU free for the servers")
     a = p.parse_args()

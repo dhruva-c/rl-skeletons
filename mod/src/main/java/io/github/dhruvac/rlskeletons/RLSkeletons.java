@@ -4,14 +4,19 @@ import io.github.dhruvac.rlskeletons.ai.Action;
 import io.github.dhruvac.rlskeletons.ai.BridgePolicy;
 import io.github.dhruvac.rlskeletons.arena.ArenaManager;
 import io.github.dhruvac.rlskeletons.ai.FixedActionPolicy;
+import io.github.dhruvac.rlskeletons.ai.OnnxModel;
+import io.github.dhruvac.rlskeletons.ai.OnnxPolicy;
 import io.github.dhruvac.rlskeletons.ai.SkeletonPolicy;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
 import io.github.dhruvac.rlskeletons.diag.PlayerHitLogger;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,8 +24,12 @@ public class RLSkeletons implements ModInitializer {
 	public static final String MOD_ID = "rlskeletons";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
+	private static final String BUNDLED_POLICY = "/rlskeletons/policy.onnx";
+
 	private static RLConfig config;
 	private static SkeletonPolicy policy;
+	private static boolean rlGoalEnabled;
+	private static boolean arenaActive;
 
 	@Override
 	public void onInitialize() {
@@ -31,26 +40,77 @@ public class RLSkeletons implements ModInitializer {
 			throw new UncheckedIOException("Failed to load " + file, e);
 		}
 		RLConfig.Mode mode = config.mode();
-		if (mode == RLConfig.Mode.TRAIN || mode == RLConfig.Mode.VANILLA) {
+		BridgePolicy bridgePolicy = null;
+		if (mode == RLConfig.Mode.TRAIN) {
+			policy = bridgePolicy = new BridgePolicy();
+		} else if (mode == RLConfig.Mode.INFER) {
+			policy = config.inferPolicy.equals("fixed")
+				? new FixedActionPolicy(Action.of(config.fixedAction))
+				: loadOnnxPolicy(); // null if unusable: skeletons then keep vanilla AI
+		}
+		rlGoalEnabled = mode != RLConfig.Mode.VANILLA && policy != null;
+
+		boolean arena = mode == RLConfig.Mode.TRAIN || mode == RLConfig.Mode.VANILLA || (mode == RLConfig.Mode.INFER && config.inferArena);
+		arenaActive = arena;
+		if (arena) {
 			if (!FabricLoader.getInstance().isModLoaded("carpet")) {
-				throw new IllegalStateException("mode " + config.mode + " needs the Carpet mod (the opponent is a Carpet fake player)");
+				throw new IllegalStateException("the arena (mode " + config.mode + (mode == RLConfig.Mode.INFER ? " with infer_arena" : "")
+					+ ") needs the Carpet mod: the opponent is a Carpet fake player");
 			}
-			BridgePolicy bridgePolicy = mode == RLConfig.Mode.TRAIN ? new BridgePolicy() : null;
-			policy = bridgePolicy;
 			try {
 				new ArenaManager(config, bridgePolicy).register();
 			} catch (IOException e) {
 				throw new UncheckedIOException("Could not open bridge port " + config.bridgePort, e);
 			}
 		}
+		if (policy instanceof OnnxPolicy onnx) {
+			onnx.register(); // after the arena: its end-of-tick handler must run after the arena's (see OnnxPolicy)
+		}
 		if (config.logPlayerHits) {
 			new PlayerHitLogger().register();
 		}
 		if (policy == null) {
-			// infer (and vanilla, where it is never used): fixed policy until the ONNX policy (M7) exists.
-			policy = new FixedActionPolicy(Action.of(config.fixedAction));
+			// vanilla mode (never used) or infer mode without a usable model
+			policy = new FixedActionPolicy(Action.HOLD);
 		}
-		LOGGER.info("RL Skeletons loaded: mode={}, decision_interval={}, policy={}", config.mode, config.decisionInterval, policy);
+		LOGGER.info("RL Skeletons loaded: mode={}, decision_interval={}, policy={}, rl_goal={}, arena={}",
+			config.mode, config.decisionInterval, policy, rlGoalEnabled, arena);
+	}
+
+	/** Loads and checks the ONNX policy; logs and returns null if it can't be used. */
+	private static @Nullable OnnxPolicy loadOnnxPolicy() {
+		String source = config.policyFile.isEmpty() ? "bundled " + BUNDLED_POLICY : config.policyFile;
+		try {
+			byte[] bytes;
+			if (config.policyFile.isEmpty()) {
+				try (InputStream in = RLSkeletons.class.getResourceAsStream(BUNDLED_POLICY)) {
+					if (in == null) {
+						throw new IOException("not found in the mod jar");
+					}
+					bytes = in.readAllBytes();
+				}
+			} else {
+				bytes = Files.readAllBytes(FabricLoader.getInstance().getConfigDir().resolve(config.policyFile));
+			}
+			OnnxModel model = new OnnxModel(bytes, config.obsMode);
+			OnnxPolicy onnx = new OnnxPolicy(model, config);
+			LOGGER.info("Loaded ONNX policy from {} ({} bytes, {} steps, checks passed)", source, bytes.length, model.metadata().get("timesteps"));
+			return onnx;
+		} catch (Exception | LinkageError e) {
+			// LinkageError: ONNX Runtime has no native library for this platform
+			LOGGER.error("Could not load the ONNX policy from {}; bow skeletons keep vanilla AI", source, e);
+			return null;
+		}
+	}
+
+	/** True when this server runs training/evaluation episodes (arena + bridge). */
+	public static boolean arenaActive() {
+		return arenaActive;
+	}
+
+	/** True when bow skeletons should get RLSkeletonGoal (train mode, or infer mode with a working policy). */
+	public static boolean rlGoalEnabled() {
+		return rlGoalEnabled;
 	}
 
 	public static RLConfig config() {

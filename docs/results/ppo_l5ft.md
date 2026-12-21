@@ -1,5 +1,7 @@
 # PPO level-5 fine-tune (M6 part 3, current best policy)
 
+> Re-measured in M7 after two determinism fixes: see `m7_deploy.md` for the current numbers (differences are within noise).
+
 Run `l5ft`: continued from `curriculum` (33.0M steps) on curriculum level 5 (opponent level 1–4 drawn per episode) on Hard, learning rate 1e-4 (was 3e-4), 8.0M steps, 65 min on 4 servers; 41.0M steps in total. Evaluated deterministically with `trainer/evaluate.py --policy ppo --model runs/l5ft/model.zip` on the same seeds as `vanilla_baseline.md` (500 episodes per cell). Columns as in that file.
 
 | difficulty | level | episodes | win_rate | loss_rate | timeout_rate | hit_rate | arrows_per_episode | blocked_rate | damage_dealt | damage_taken | time_to_kill_s | engagement_distance |

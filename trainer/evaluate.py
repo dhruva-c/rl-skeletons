@@ -11,6 +11,10 @@ seed_base + L * 100000 + k, on both difficulties. Writes to runs/eval/<name>/:
 Trained policy (servers in train mode, e.g. server/launch.sh 4):
     .venv/bin/python evaluate.py --policy ppo --model ../runs/<run>/model.zip --servers 4 --name <run>
 
+Deployed ONNX policy (servers in infer mode with the arena on; the mod jar's bundled policy.onnx):
+    MOD_CONFIG=$PWD/server/infer_eval_mod_config.json server/launch.sh 4
+    cd trainer && .venv/bin/python evaluate.py --policy infer --servers 4 --name <run>_infer
+
 Vanilla baseline (servers launched in vanilla mode):
     MOD_CONFIG=$PWD/server/vanilla_mod_config.json server/launch.sh 4
     cd trainer && .venv/bin/python evaluate.py --policy vanilla --servers 4 --name vanilla
@@ -48,13 +52,28 @@ class VanillaPolicy:
         return HOLD
 
 
+class InferPolicy:
+    """Servers in infer mode with infer_arena: the mod's ONNX policy drives the skeleton (no Python
+    policy); the actions sent here are ignored. Measures the deployed policy itself."""
+    name = "infer"
+    expected_mode = "infer"
+
+    def act(self, obs: np.ndarray) -> list[int]:
+        return HOLD
+
+
 class PPOPolicy:
-    """A trained SB3 model; servers run in train mode and the actions come from here (deterministic)."""
+    """A trained SB3 model; servers run in train mode and the actions come from here (deterministic).
+
+    One model is shared by the per-server threads. Calls are serialized and torch runs single-threaded:
+    concurrent multi-threaded inference changed the floating-point summation order between runs, which
+    flipped near-tied actions, so the same seed could give a different episode."""
     expected_mode = "train"
 
     def __init__(self, model_path: str, name: str | None = None):
         import pickle
 
+        import torch
         from stable_baselines3 import PPO
 
         from metrics import vecnormalize_path
@@ -66,10 +85,13 @@ class PPOPolicy:
         self.mean, self.var = vn.obs_rms.mean, vn.obs_rms.var
         self.clip, self.eps = vn.clip_obs, vn.epsilon
         self.name = name or path.parent.name
+        torch.set_num_threads(1)
+        self.lock = threading.Lock()
 
     def act(self, obs: np.ndarray) -> list[int]:
         x = np.clip((obs - self.mean) / np.sqrt(self.var + self.eps), -self.clip, self.clip)
-        action, _ = self.model.predict(x.astype(np.float32), deterministic=True)
+        with self.lock:
+            action, _ = self.model.predict(x.astype(np.float32), deterministic=True)
         return [int(v) for v in action]
 
 
@@ -192,8 +214,9 @@ def plot(summary: dict, shots: list[dict], out: Path, title: str) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--policy", choices=["vanilla", "ppo"], default="vanilla",
-                   help="vanilla: servers in vanilla mode; ppo: servers in train mode, actions from --model")
+    p.add_argument("--policy", choices=["vanilla", "ppo", "infer"], default="vanilla",
+                   help="vanilla: servers in vanilla mode; ppo: servers in train mode, actions from --model; "
+                        "infer: servers in infer mode (infer_arena), actions from the mod's ONNX policy")
     p.add_argument("--model", help="for --policy ppo: runs/<name>/model.zip or a checkpoint .zip")
     p.add_argument("--servers", type=int, default=4)
     p.add_argument("--levels", default="1,2,3,4,5")
@@ -207,6 +230,8 @@ def main() -> None:
         if not a.model:
             p.error("--policy ppo needs --model")
         policy = PPOPolicy(a.model)
+    elif a.policy == "infer":
+        policy = InferPolicy()
     else:
         policy = VanillaPolicy()
     name = a.name or policy.name

@@ -41,7 +41,9 @@ A Fabric mod for Minecraft Java Edition that replaces the vanilla skeleton's bow
 - Train (servers running, plugged in): `cd trainer && caffeinate -i .venv/bin/python train.py --servers 4 --curriculum 1 --total-timesteps 3000000 --run-name <name>` → `runs/<name>/` (model.zip, vecnormalize.pkl, checkpoints/, tb/, config.json); `--load runs/<name>/model.zip` resumes; `--auto-curriculum --max-level 4` for the full curriculum
 - Vanilla baseline: `MOD_CONFIG=$PWD/server/vanilla_mod_config.json server/launch.sh 4 && cd trainer && .venv/bin/python evaluate.py --policy vanilla --servers 4` → `runs/eval/vanilla/` (500 episodes × levels 1–5 × Normal/Hard, ~10 min)
 - Evaluate a trained policy (train-mode servers): `cd trainer && .venv/bin/python evaluate.py --policy ppo --model ../runs/<name>/model.zip --servers 4 --name <name>` → `runs/eval/<name>/` (same seeds as the vanilla baseline)
-- Export: `cd trainer && python export_onnx.py ...`
+- Export the policy to ONNX and bundle it in the mod: `cd trainer && .venv/bin/python export_onnx.py --model ../runs/<name>/model.zip --install` (then rebuild the mod and `server/setup.sh`)
+- Evaluate the deployed ONNX policy inside the mod: `MOD_CONFIG=$PWD/server/infer_eval_mod_config.json server/launch.sh 4 && cd trainer && .venv/bin/python evaluate.py --policy infer --servers 4 --name <name>_infer`
+- M7 survival-world check (no Carpet, no Python; uses instance ports 0): `python3 server/checks/m7_survival_check.py`
 - TensorBoard: `tensorboard --logdir runs/`
 
 ## Environment

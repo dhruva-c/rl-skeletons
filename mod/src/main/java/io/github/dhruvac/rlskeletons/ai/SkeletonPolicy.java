@@ -14,4 +14,19 @@ public interface SkeletonPolicy {
 	default boolean externallyTimed() {
 		return false;
 	}
+
+	/** RLSkeletonGoal started running for this skeleton (it has a target and a bow). */
+	default void goalStarted(AbstractSkeleton skeleton) {
+	}
+
+	/** RLSkeletonGoal stopped for this skeleton. */
+	default void goalStopped(AbstractSkeleton skeleton) {
+	}
+
+	/**
+	 * The arena spawned this skeleton for a new episode (this tick is episode tick 0). Lets a policy
+	 * align its decision ticks with the arena's, as in training.
+	 */
+	default void episodeStarted(AbstractSkeleton skeleton) {
+	}
 }

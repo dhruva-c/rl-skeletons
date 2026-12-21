@@ -35,9 +35,11 @@ public final class RLConfig {
 	public int retreatPathDistance = 16;
 	/** Speed modifier for pathfinding moves (approach without line of sight, blocked retreat). Vanilla uses 1.0. */
 	public double pathSpeed = 1.0;
+	/** Infer mode policy: "onnx" (the trained policy) or "fixed" (always fixed_action; for hook tests). */
+	public String inferPolicy = "onnx";
 	/**
-	 * Action used by the fixed (hard-coded) policy, [movement, fire, lead bin]. Used until the bridge (M3)
-	 * and ONNX policy (M7) exist. Default: strafe left, release when drawn, lead 0.5 s.
+	 * Action used by the fixed policy (infer_policy "fixed"), [movement, fire, lead bin].
+	 * Default: strafe left, release when drawn, lead 0.5 s.
 	 */
 	public int[] fixedAction = {2, 1, 2};
 	/** Train/vanilla server speed: "rate" (/tick rate tick_rate) or "sprint" (/tick sprint, unbounded). */
@@ -78,6 +80,19 @@ public final class RLConfig {
 	public boolean logShots = false;
 	/** Log every hit taken or dealt by a player (M4 fake-vs-real comparison). */
 	public boolean logPlayerHits = false;
+	/**
+	 * Infer mode: ONNX policy file, relative to the game's config directory. Empty = the policy bundled
+	 * in the mod jar (rlskeletons/policy.onnx).
+	 */
+	public String policyFile = "";
+	/**
+	 * Infer mode, evaluation only: also run the arena and bridge (needs Carpet), so trainer/evaluate.py
+	 * can measure the ONNX policy on the same seeds as training-time evaluation. Python's actions are
+	 * ignored; the skeleton is driven by the ONNX policy.
+	 */
+	public boolean inferArena = false;
+	/** Log ONNX policy activity (periodic batch summaries). */
+	public boolean logPolicy = false;
 	/** Log the opponent controller's per-episode statistics. */
 	public boolean logOpponent = false;
 
@@ -129,6 +144,9 @@ public final class RLConfig {
 			if (range == null || range.length != 2 || range[0] > range[1]) {
 				throw new IllegalArgumentException("opponent parameter ranges must be [min, max]");
 			}
+		}
+		if (!this.inferPolicy.equals("onnx") && !this.inferPolicy.equals("fixed")) {
+			throw new IllegalArgumentException("infer_policy must be onnx or fixed, got " + this.inferPolicy);
 		}
 		if (this.fixedAction == null || this.fixedAction.length != 3) {
 			throw new IllegalArgumentException("fixed_action must have 3 entries, got " + Arrays.toString(this.fixedAction));

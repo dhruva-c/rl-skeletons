@@ -239,6 +239,7 @@ public final class ArenaManager {
 
 		this.resetOpponent(opp, opponentPos, opponentYaw, armor, rng.nextLong());
 		this.skeleton = this.spawnSkeleton(skeletonPos, skeletonYaw, rng.nextLong(), opp);
+		RLSkeletons.policy().episodeStarted(this.skeleton);
 		RandomSource controllerRng = RandomSource.create(rng.nextLong());
 		this.controller = new OpponentController(OpponentController.Params.sample(this.curriculumLevel, controllerRng, this.config),
 			controllerRng, new CarpetOpponent(opp), this.config);
@@ -449,6 +450,10 @@ public final class ArenaManager {
 		opp.xo = pos.x;
 		opp.yo = pos.y;
 		opp.zo = pos.z;
+		// The spawn point is on the floor, but onGround is only recomputed when the player next moves; without
+		// this the first observation's target_on_ground depended on whether the opponent was airborne when the
+		// previous episode ended, so an episode's replay depended on the one before it.
+		opp.setOnGround(true);
 	}
 
 	// ---------------------------------------------------------------- events

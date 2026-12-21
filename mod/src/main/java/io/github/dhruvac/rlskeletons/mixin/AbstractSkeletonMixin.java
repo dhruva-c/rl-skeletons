@@ -61,8 +61,8 @@ public abstract class AbstractSkeletonMixin extends Monster implements RLSkeleto
 	@Inject(method = "reassessWeaponGoal", at = @At("HEAD"), cancellable = true)
 	private void rlskeletons$reassessWeaponGoal(CallbackInfo ci) {
 		RLConfig config = RLSkeletons.config();
-		if (config.mode() == RLConfig.Mode.VANILLA || this.level() == null || this.level().isClientSide()) {
-			return; // vanilla behaviour
+		if (!RLSkeletons.rlGoalEnabled() || this.level() == null || this.level().isClientSide()) {
+			return; // vanilla behaviour (vanilla mode, or infer mode without a usable policy)
 		}
 		AbstractSkeleton self = (AbstractSkeleton) (Object) this;
 		this.goalSelector.removeGoal(this.meleeGoal);

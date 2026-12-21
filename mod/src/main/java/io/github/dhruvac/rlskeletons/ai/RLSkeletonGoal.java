@@ -85,6 +85,7 @@ public class RLSkeletonGoal extends Goal {
 		this.cooldown = 0;
 		this.ticksSinceSeen = 0;
 		this.executor.reset();
+		RLSkeletons.policy().goalStarted(this.mob);
 	}
 
 	@Override
@@ -93,6 +94,7 @@ public class RLSkeletonGoal extends Goal {
 		this.mob.stopUsingItem();
 		this.mob.getNavigation().stop();
 		this.executor.reset();
+		RLSkeletons.policy().goalStopped(this.mob);
 	}
 
 	@Override

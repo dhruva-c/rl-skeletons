@@ -23,7 +23,7 @@ class SkeletonArenaEnv(gym.Env):
 
     def __init__(self, port: int, curriculum_level: int = 1, base_seed: int = 0,
                  reward_weights: RewardWeights | None = None, host: str = "127.0.0.1",
-                 io_timeout: float = 60.0):
+                 io_timeout: float = 60.0, difficulty: str | None = None):
         super().__init__()
         self.observation_space = gym.spaces.Box(-1.0, 1.0, (OBS_DIM,), dtype=np.float32)
         self.action_space = gym.spaces.MultiDiscrete(ACTION_DIMS)
@@ -31,6 +31,7 @@ class SkeletonArenaEnv(gym.Env):
         self.host = host
         self.io_timeout = io_timeout
         self.curriculum_level = curriculum_level
+        self.difficulty = difficulty  # "normal"/"hard" sent with every reset; None keeps the server's
         self.weights = reward_weights or RewardWeights()
         self._base_seed = base_seed
         self._episode_index = 0
@@ -50,7 +51,7 @@ class SkeletonArenaEnv(gym.Env):
             self._episode_index = 0
         if options and "curriculum_level" in options:
             self.curriculum_level = int(options["curriculum_level"])
-        difficulty = options.get("difficulty") if options else None  # "normal"/"hard"; None keeps the server's
+        difficulty = options.get("difficulty", self.difficulty) if options else self.difficulty
         episode_seed = self._base_seed + self._episode_index
         self._episode_index += 1
         client = self._bridge()
@@ -85,6 +86,10 @@ class SkeletonArenaEnv(gym.Env):
         # No episode counter here: identical seed + actions must give identical step output (env checker).
         info = {"events": events, "reward_terms": terms, **msg.get("info", {})}
         return np.asarray(msg["obs"], dtype=np.float32), reward, terminated, truncated, info
+
+    def set_curriculum_level(self, level: int) -> None:
+        """Takes effect at the next reset (used by the training curriculum)."""
+        self.curriculum_level = int(level)
 
     def close(self):
         if self._client is not None:

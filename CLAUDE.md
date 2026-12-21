@@ -38,9 +38,9 @@ A Fabric mod for Minecraft Java Edition that replaces the vanilla skeleton's bow
 - M4 fake-vs-real player comparison: `MOD_CONFIG=$PWD/server/checks/m4_mod_config.json server/launch.sh 1`, then `python3 server/checks/m4_player_compare.py --fake fakecmp`; for a real player, join `127.0.0.1:25600` with `cd mod && ./gradlew runClient --args="--quickPlayMultiplayer 127.0.0.1:25600"` (run `whitelist off` over RCON first), then `--player <name>`; `--summarize` compares
 - M4 opponent level check (4 servers running): `cd trainer && .venv/bin/python opponent_check.py --servers 4 --episodes 16`
 - Throughput benchmark (1/4/6 servers, sprint vs rate): `server/checks/m3_benchmark.sh [seconds_per_run] [cooldown]` → `runs/bench/`
-- Train: `cd trainer && python train.py --servers N --curriculum 1 --run-name <name>`
+- Train (servers running, plugged in): `cd trainer && caffeinate -i .venv/bin/python train.py --servers 4 --curriculum 1 --total-timesteps 3000000 --run-name <name>` → `runs/<name>/` (model.zip, vecnormalize.pkl, checkpoints/, tb/, config.json); `--load runs/<name>/model.zip` resumes; `--auto-curriculum --max-level 4` for the full curriculum
 - Vanilla baseline: `MOD_CONFIG=$PWD/server/vanilla_mod_config.json server/launch.sh 4 && cd trainer && .venv/bin/python evaluate.py --policy vanilla --servers 4` → `runs/eval/vanilla/` (500 episodes × levels 1–5 × Normal/Hard, ~10 min)
-- Evaluate: `cd trainer && .venv/bin/python evaluate.py ...`
+- Evaluate a trained policy (train-mode servers): `cd trainer && .venv/bin/python evaluate.py --policy ppo --model ../runs/<name>/model.zip --servers 4 --name <name>` → `runs/eval/<name>/` (same seeds as the vanilla baseline)
 - Export: `cd trainer && python export_onnx.py ...`
 - TensorBoard: `tensorboard --logdir runs/`
 

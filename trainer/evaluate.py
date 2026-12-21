@@ -8,6 +8,9 @@ seed_base + L * 100000 + k, on both difficulties. Writes to runs/eval/<name>/:
   summary.md     the same as a table
   engagement_distance.png, lead_vs_distance.png
 
+Trained policy (servers in train mode, e.g. server/launch.sh 4):
+    .venv/bin/python evaluate.py --policy ppo --model ../runs/<run>/model.zip --servers 4 --name <run>
+
 Vanilla baseline (servers launched in vanilla mode):
     MOD_CONFIG=$PWD/server/vanilla_mod_config.json server/launch.sh 4
     cd trainer && .venv/bin/python evaluate.py --policy vanilla --servers 4 --name vanilla
@@ -43,6 +46,31 @@ class VanillaPolicy:
 
     def act(self, obs: np.ndarray) -> list[int]:
         return HOLD
+
+
+class PPOPolicy:
+    """A trained SB3 model; servers run in train mode and the actions come from here (deterministic)."""
+    expected_mode = "train"
+
+    def __init__(self, model_path: str, name: str | None = None):
+        import pickle
+
+        from stable_baselines3 import PPO
+
+        from metrics import vecnormalize_path
+        path = Path(model_path)
+        norm = vecnormalize_path(path)
+        self.model = PPO.load(str(path), device="cpu")
+        with norm.open("rb") as f:
+            vn = pickle.load(f)
+        self.mean, self.var = vn.obs_rms.mean, vn.obs_rms.var
+        self.clip, self.eps = vn.clip_obs, vn.epsilon
+        self.name = name or path.parent.name
+
+    def act(self, obs: np.ndarray) -> list[int]:
+        x = np.clip((obs - self.mean) / np.sqrt(self.var + self.eps), -self.clip, self.clip)
+        action, _ = self.model.predict(x.astype(np.float32), deterministic=True)
+        return [int(v) for v in action]
 
 
 def run_episode(env: SkeletonArenaEnv, policy, difficulty: str, level: int, seed: int) -> tuple[dict, list[dict], list[float]]:
@@ -164,8 +192,9 @@ def plot(summary: dict, shots: list[dict], out: Path, title: str) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--policy", choices=["vanilla"], default="vanilla",
-                   help="vanilla = servers in vanilla mode (RL policies are added in M6/M7)")
+    p.add_argument("--policy", choices=["vanilla", "ppo"], default="vanilla",
+                   help="vanilla: servers in vanilla mode; ppo: servers in train mode, actions from --model")
+    p.add_argument("--model", help="for --policy ppo: runs/<name>/model.zip or a checkpoint .zip")
     p.add_argument("--servers", type=int, default=4)
     p.add_argument("--levels", default="1,2,3,4,5")
     p.add_argument("--difficulties", default="normal,hard")
@@ -174,7 +203,12 @@ def main() -> None:
     p.add_argument("--name", help="output directory name under runs/eval (default: the policy name)")
     a = p.parse_args()
 
-    policy = VanillaPolicy()
+    if a.policy == "ppo":
+        if not a.model:
+            p.error("--policy ppo needs --model")
+        policy = PPOPolicy(a.model)
+    else:
+        policy = VanillaPolicy()
     name = a.name or policy.name
     out = ROOT / "runs" / "eval" / name
     out.mkdir(parents=True, exist_ok=True)

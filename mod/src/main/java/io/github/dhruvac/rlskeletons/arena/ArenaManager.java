@@ -11,6 +11,8 @@ import io.github.dhruvac.rlskeletons.config.RLConfig;
 import io.github.dhruvac.rlskeletons.obs.MotionTracker;
 import io.github.dhruvac.rlskeletons.obs.ObservationBuilder;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -18,6 +20,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,7 +40,9 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -87,11 +93,23 @@ public final class ArenaManager {
 	private @Nullable ServerPlayer opponent;
 	private @Nullable OpponentController controller;
 
+	// cover (M8)
+	private double coverProb;
+	private BlockState coverState;
+	private @Nullable CoverLayout cover;
+	private final List<BlockPos> placedCover = new ArrayList<>();
+
+	// line-of-sight statistics for the current episode (M8 evaluation)
+	private int losTicks, losLosses, regainCount, regainTicks, reloadTicks, hiddenReloadTicks, unseenStreak;
+	private boolean hadLos;
+	private int lastShotTick = Integer.MIN_VALUE / 2;
+
 	public ArenaManager(RLConfig config, @Nullable BridgePolicy policy) throws IOException {
 		this.config = config;
 		this.policy = policy;
 		this.observations = new ObservationBuilder(config.obsMode);
 		this.curriculumLevel = config.curriculumLevel;
+		this.coverProb = config.coverProb;
 		this.bridge = new EnvBridge(config.bridgePort);
 	}
 
@@ -136,6 +154,11 @@ public final class ArenaManager {
 				this.level.setBlock(new BlockPos(half, y, i), Blocks.BARRIER.defaultBlockState(), 2);
 			}
 		}
+		Block coverBlock = BuiltInRegistries.BLOCK.getValue(Identifier.parse(this.config.coverBlock));
+		if (coverBlock == Blocks.AIR || !coverBlock.defaultBlockState().isSolidRender()) { // a full opaque cube
+			throw new IllegalStateException("cover_block " + this.config.coverBlock + " is not a full solid block");
+		}
+		this.coverState = coverBlock.defaultBlockState();
 		this.arenaBox = new AABB(-half, this.standY - 2, -half, half, this.standY + 32, half);
 
 		if (this.config.speedMode.equals("sprint")) {
@@ -192,6 +215,9 @@ public final class ArenaManager {
 		if (msg.has("curriculum_level") && !msg.get("curriculum_level").isJsonNull()) {
 			this.curriculumLevel = msg.get("curriculum_level").getAsInt();
 		}
+		if (msg.has("cover_prob") && !msg.get("cover_prob").isJsonNull()) {
+			this.coverProb = msg.get("cover_prob").getAsDouble();
+		}
 		if (msg.has("difficulty") && !msg.get("difficulty").isJsonNull()) {
 			// Skeletons read the difficulty when their weapon goal is set up (attack interval), and the
 			// arena spawns a fresh skeleton every episode, so switching between episodes is safe.
@@ -224,13 +250,16 @@ public final class ArenaManager {
 		}
 		this.opponent = opp;
 
+		this.setUpCover();
+		CoverLayout cover = this.cover;
 		RandomSource rng = RandomSource.create(this.seed);
 		Vec3 skeletonPos, opponentPos;
 		do {
 			skeletonPos = this.randomSpawn(rng);
 			opponentPos = this.randomSpawn(rng);
 			double d = skeletonPos.distanceTo(opponentPos);
-			if (d >= this.config.spawnMinDistance && d <= this.config.spawnMaxDistance) {
+			if (d >= this.config.spawnMinDistance && d <= this.config.spawnMaxDistance
+				&& (cover == null || cover.isFree(skeletonPos.x, skeletonPos.z) && cover.isFree(opponentPos.x, opponentPos.z))) {
 				break;
 			}
 		} while (true);
@@ -243,7 +272,7 @@ public final class ArenaManager {
 		RLSkeletons.policy().episodeStarted(this.skeleton);
 		RandomSource controllerRng = RandomSource.create(rng.nextLong());
 		this.controller = new OpponentController(OpponentController.Params.sample(this.curriculumLevel, controllerRng, this.config),
-			controllerRng, new CarpetOpponent(opp), this.config);
+			controllerRng, new CarpetOpponent(opp), this.config, cover);
 
 		this.events.clear();
 		this.arrows.clear();
@@ -254,9 +283,13 @@ public final class ArenaManager {
 		this.opponentHealth = opp.getHealth();
 		this.skeletonHealth = this.skeleton.getHealth();
 		this.lastAction = Action.HOLD;
+		this.losTicks = this.losLosses = this.regainCount = this.regainTicks = this.reloadTicks = this.hiddenReloadTicks = this.unseenStreak = 0;
+		this.hadLos = true;
+		this.lastShotTick = Integer.MIN_VALUE / 2;
 		this.state = State.RUNNING;
-		RLSkeletons.LOGGER.info("Episode {} seed {} level {}: skeleton {} opponent {} armor {} params {}",
-			this.episode, this.seed, this.curriculumLevel, fmt(skeletonPos), fmt(opponentPos), armor, this.controller.params().toJson());
+		RLSkeletons.LOGGER.info("Episode {} seed {} level {}: skeleton {} opponent {} armor {} params {} cover {}",
+			this.episode, this.seed, this.curriculumLevel, fmt(skeletonPos), fmt(opponentPos), armor, this.controller.params().toJson(),
+			cover == null ? "none" : cover.pillars() + " pillars, " + cover.walls() + " walls, " + cover.blocks().size() + " columns");
 
 		JsonObject msg = new JsonObject();
 		msg.addProperty("type", "obs");
@@ -269,6 +302,7 @@ public final class ArenaManager {
 		info.addProperty("armor", armor);
 		info.addProperty("difficulty", this.server.getWorldData().getDifficulty().getSerializedName());
 		info.addProperty("mode", this.config.mode);
+		info.addProperty("cover", cover != null);
 		msg.add("info", info);
 		this.bridge.send(msg);
 		this.awaitAction();
@@ -288,7 +322,9 @@ public final class ArenaManager {
 			this.controller.tick(this.opponent, sk);
 		}
 		if (!terminated && sk != null) {
-			this.ticksSinceSeen = sk.getSensing().hasLineOfSight(this.opponent) ? 0 : this.ticksSinceSeen + 1;
+			boolean los = sk.getSensing().hasLineOfSight(this.opponent);
+			this.ticksSinceSeen = los ? 0 : this.ticksSinceSeen + 1;
+			this.countLineOfSight(los);
 		}
 		if (!terminated && !truncated && this.episodeTicks % this.config.decisionInterval != 0) {
 			return;
@@ -306,6 +342,7 @@ public final class ArenaManager {
 		info.add("shots", this.events.shots.deepCopy());
 		if ((terminated || truncated) && this.controller != null) {
 			info.add("opponent_stats", this.controller.stats());
+			info.add("los_stats", this.losStats());
 			if (this.config.logOpponent) {
 				RLSkeletons.LOGGER.info("rlskeletons-opponent {}", this.controller.stats());
 			}
@@ -394,6 +431,75 @@ public final class ArenaManager {
 		return info;
 	}
 
+	// ---------------------------------------------------------------- cover and line of sight (M8)
+
+	/**
+	 * Removes the previous episode's cover and, with probability cover_prob, builds a new layout. The
+	 * layout has its own RNG stream from the episode seed, and with cover_prob 0 no random number is
+	 * drawn at all, so flat episodes replay exactly as before M8.
+	 */
+	private void setUpCover() {
+		for (BlockPos pos : this.placedCover) {
+			this.level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+		}
+		this.placedCover.clear();
+		this.cover = null;
+		if (this.coverProb <= 0.0) {
+			return;
+		}
+		RandomSource coverRng = RandomSource.create(this.seed ^ 0x636F766572L); // "cover"
+		if (coverRng.nextDouble() >= this.coverProb) {
+			return;
+		}
+		this.cover = CoverLayout.generate(this.config, coverRng);
+		for (int[] column : this.cover.blocks()) {
+			for (int y = this.standY; y < this.standY + this.config.coverHeight; y++) {
+				BlockPos pos = new BlockPos(column[0], y, column[1]);
+				this.level.setBlock(pos, this.coverState, 2);
+				this.placedCover.add(pos);
+			}
+		}
+	}
+
+	/**
+	 * Per-tick line-of-sight bookkeeping. "Reloading" = within one bow attack interval (20 ticks on
+	 * Hard, 40 otherwise, as in vanilla) after a shot; the same definition for the policy and vanilla.
+	 */
+	private void countLineOfSight(boolean los) {
+		if (los) {
+			this.losTicks++;
+			if (!this.hadLos) {
+				this.regainCount++;
+				this.regainTicks += this.unseenStreak;
+			}
+			this.unseenStreak = 0;
+		} else {
+			if (this.hadLos) {
+				this.losLosses++;
+			}
+			this.unseenStreak++;
+		}
+		this.hadLos = los;
+		int interval = this.server.getWorldData().getDifficulty() == Difficulty.HARD ? 20 : 40;
+		if (this.episodeTicks - this.lastShotTick <= interval) {
+			this.reloadTicks++;
+			if (!los) {
+				this.hiddenReloadTicks++;
+			}
+		}
+	}
+
+	private JsonObject losStats() {
+		JsonObject o = new JsonObject();
+		o.addProperty("los_ticks", this.losTicks);
+		o.addProperty("los_losses", this.losLosses);
+		o.addProperty("regains", this.regainCount);
+		o.addProperty("regain_ticks", this.regainTicks);
+		o.addProperty("reload_ticks", this.reloadTicks);
+		o.addProperty("hidden_reload_ticks", this.hiddenReloadTicks);
+		return o;
+	}
+
 	// ---------------------------------------------------------------- spawning
 
 	private Vec3 randomSpawn(RandomSource rng) {
@@ -465,6 +571,7 @@ public final class ArenaManager {
 			return;
 		}
 		this.arrows.fired(arrow);
+		this.lastShotTick = this.episodeTicks;
 		RLSkeletonGoal goal = ((RLSkeletonAccess) this.skeleton).rlskeletons$goal();
 		this.events.shot(goal == null ? 0.0F : goal.lastShotLeadSeconds(), this.skeleton.distanceTo(this.opponent));
 		if (this.config.logShots) {

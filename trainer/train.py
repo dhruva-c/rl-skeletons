@@ -42,9 +42,10 @@ TRAIN_SEED_BASE = 10_000_000
 SEED_STRIDE = 10_000_000
 
 
-def make_env(port: int, base_seed: int, level: int, weights: RewardWeights, difficulty: str | None):
+def make_env(port: int, base_seed: int, level: int, weights: RewardWeights, difficulty: str | None,
+             cover_prob: float | None = None):
     return EpisodeMetrics(SkeletonArenaEnv(port, curriculum_level=level, base_seed=base_seed, reward_weights=weights,
-                                           difficulty=difficulty))
+                                           difficulty=difficulty, cover_prob=cover_prob))
 
 
 class CurriculumCallback(BaseCallback):
@@ -106,6 +107,7 @@ def main() -> None:
     p.add_argument("--load", help="model .zip to continue from (its vecnormalize.pkl is loaded too)")
     p.add_argument("--seed", type=int, default=0, help="offsets the training episode seeds and torch")
     p.add_argument("--difficulty", choices=["normal", "hard"], help="default: the servers' config")
+    p.add_argument("--cover-prob", type=float, help="chance of a cover arena per episode (M8); default: the servers' config (0)")
     # PPO (spec §11 defaults)
     p.add_argument("--n-steps", type=int, default=2048)
     p.add_argument("--batch-size", type=int, default=64)
@@ -140,7 +142,7 @@ def main() -> None:
     run_dir = ROOT / "runs" / a.run_name
     (run_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
 
-    env_fns = [functools.partial(make_env, port, TRAIN_SEED_BASE + a.seed + i * SEED_STRIDE, a.curriculum, weights, a.difficulty)
+    env_fns = [functools.partial(make_env, port, TRAIN_SEED_BASE + a.seed + i * SEED_STRIDE, a.curriculum, weights, a.difficulty, a.cover_prob)
                for i, port in enumerate(bridge_ports(a.servers))]
     venv = VecMonitor(SubprocVecEnv(env_fns, start_method="spawn"))
 

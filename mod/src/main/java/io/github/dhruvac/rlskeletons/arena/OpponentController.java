@@ -18,6 +18,12 @@ import org.jspecify.annotations.Nullable;
  * Shield: raised while the skeleton draws its bow beyond the shield distance, decided once per draw.
  * The controller reacts to what it saw {@code reaction_ticks} ago. All randomness comes from one
  * RNG seeded from the episode seed.
+ *
+ * In a cover arena (M8), when cover blocks the straight line to the skeleton, the chase follows a grid
+ * path around it instead (CoverLayout.path, recomputed every opponent_repath_ticks): face the farthest
+ * waypoint it can walk to in a straight line and move forward, no strafing. A fake player has no mob
+ * pathfinder, so this is the opponent's own simple one. Without cover the controller behaves exactly
+ * as before (same RNG draws, same inputs).
  */
 final class OpponentController {
 	/** Per-episode behaviour parameters. Disabled behaviours (by curriculum level) are zeroed. */
@@ -61,6 +67,9 @@ final class OpponentController {
 	private final RandomSource rng;
 	private final OpponentInput input;
 	private final RLConfig config;
+	private final @Nullable CoverLayout cover;
+	private java.util.List<Vec3> path = java.util.List.of();
+	private int repathIn;
 	private final ArrayDeque<Seen> seen = new ArrayDeque<>();
 	private float strafeDir;
 	private boolean lastSeenDrawing;
@@ -71,16 +80,17 @@ final class OpponentController {
 
 	// per-episode statistics (spec §14 M4 check: "each level behaves as specified")
 	private int ticks, chaseTicks, attackTicks, shieldTicks, sprintTicks, strafeTicks;
-	private int strafeSwitches, jumps, swings, shieldRaises, draws;
+	private int strafeSwitches, jumps, swings, shieldRaises, draws, pathTicks;
 	private final JsonArray shieldLatency = new JsonArray();
 	private double walked;
 	private @Nullable Vec3 lastPos;
 
-	OpponentController(Params params, RandomSource rng, OpponentInput input, RLConfig config) {
+	OpponentController(Params params, RandomSource rng, OpponentInput input, RLConfig config, @Nullable CoverLayout cover) {
 		this.params = params;
 		this.rng = rng;
 		this.input = input;
 		this.config = config;
+		this.cover = cover;
 		this.strafeDir = rng.nextBoolean() ? 1.0F : -1.0F;
 		input.stop();
 	}
@@ -140,7 +150,11 @@ final class OpponentController {
 			this.shieldTicks++;
 		}
 
-		if (dist > this.config.opponentChaseDistance) {
+		if (dist > this.config.opponentChaseDistance && this.cover != null && !this.cover.canWalk(self.position(), s.pos)) {
+			this.chaseTicks++;
+			this.pathTicks++;
+			this.followPath(self, s.pos, this.params.sprint && !shield);
+		} else if (dist > this.config.opponentChaseDistance) {
 			this.chaseTicks++;
 			boolean sprint = this.params.sprint && !shield;
 			this.input.move(1.0F, strafe, sprint);
@@ -164,6 +178,36 @@ final class OpponentController {
 		}
 	}
 
+	/** Walks toward the farthest path waypoint reachable in a straight line. */
+	private void followPath(ServerPlayer self, Vec3 goal, boolean sprint) {
+		if (--this.repathIn <= 0 || this.path.isEmpty()) {
+			this.path = this.cover.path(self.position(), goal, self.getY());
+			this.repathIn = this.config.opponentRepathTicks;
+		}
+		Vec3 pos = self.position();
+		while (this.path.size() > 1 && Mth.square(this.path.getFirst().x - pos.x) + Mth.square(this.path.getFirst().z - pos.z) < 0.09) {
+			this.path = this.path.subList(1, this.path.size()); // standing on it already
+		}
+		if (this.path.isEmpty()) {
+			this.input.move(0.0F, 0.0F, false); // no path (shouldn't happen: spawns are in one open region)
+			return;
+		}
+		int next = 0; // if none is straight-line reachable (brushing a corner), head for the first waypoint
+		for (int i = this.path.size() - 1; i > 0; i--) {
+			if (this.cover.canWalk(pos, this.path.get(i))) {
+				next = i;
+				break;
+			}
+		}
+		this.path = this.path.subList(next, this.path.size());
+		Vec3 waypoint = this.path.getFirst();
+		this.input.lookAt(new Vec3(waypoint.x, self.getEyeY(), waypoint.z));
+		this.input.move(1.0F, 0.0F, sprint);
+		if (sprint) {
+			this.sprintTicks++;
+		}
+	}
+
 	void stop() {
 		this.input.stop();
 	}
@@ -183,6 +227,7 @@ final class OpponentController {
 		o.addProperty("shield_ticks", this.shieldTicks);
 		o.add("shield_latency", this.shieldLatency);
 		o.addProperty("walked", round(this.walked));
+		o.addProperty("path_ticks", this.pathTicks);
 		return o;
 	}
 

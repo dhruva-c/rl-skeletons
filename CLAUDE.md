@@ -44,6 +44,7 @@ A Fabric mod for Minecraft Java Edition that replaces the vanilla skeleton's bow
 - Export the policy and bundle it in the mod: `cd trainer && .venv/bin/python export_onnx.py --model ../runs/<name>/model.zip --install` (writes `policy.json`, which the mod runs in plain Java, and `policy.onnx` for inspection; then rebuild the mod and `server/setup.sh`)
 - Evaluate the deployed policy inside the mod: `MOD_CONFIG=$PWD/server/infer_eval_mod_config.json server/launch.sh 4 && cd trainer && .venv/bin/python evaluate.py --policy infer --servers 4 --name <name>_infer`
 - M7 survival-world check (no Carpet, no Python; uses instance ports 0): `python3 server/checks/m7_survival_check.py`
+- Cover arenas (M8): add `--cover-prob P` to `train.py` or `evaluate.py` (fraction of episodes with a cover layout; 0 = flat arena, the default). Layout settings `cover_*` in the mod config
 - TensorBoard: `tensorboard --logdir runs/`
 
 ## Environment

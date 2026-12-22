@@ -23,7 +23,7 @@ class SkeletonArenaEnv(gym.Env):
 
     def __init__(self, port: int, curriculum_level: int = 1, base_seed: int = 0,
                  reward_weights: RewardWeights | None = None, host: str = "127.0.0.1",
-                 io_timeout: float = 60.0, difficulty: str | None = None):
+                 io_timeout: float = 60.0, difficulty: str | None = None, cover_prob: float | None = None):
         super().__init__()
         self.observation_space = gym.spaces.Box(-1.0, 1.0, (OBS_DIM,), dtype=np.float32)
         self.action_space = gym.spaces.MultiDiscrete(ACTION_DIMS)
@@ -32,6 +32,7 @@ class SkeletonArenaEnv(gym.Env):
         self.io_timeout = io_timeout
         self.curriculum_level = curriculum_level
         self.difficulty = difficulty  # "normal"/"hard" sent with every reset; None keeps the server's
+        self.cover_prob = cover_prob  # chance of a cover arena per episode (M8); None keeps the server's
         self.weights = reward_weights or RewardWeights()
         self._base_seed = base_seed
         self._episode_index = 0
@@ -52,12 +53,15 @@ class SkeletonArenaEnv(gym.Env):
         if options and "curriculum_level" in options:
             self.curriculum_level = int(options["curriculum_level"])
         difficulty = options.get("difficulty", self.difficulty) if options else self.difficulty
+        cover_prob = options.get("cover_prob", self.cover_prob) if options else self.cover_prob
         episode_seed = self._base_seed + self._episode_index
         self._episode_index += 1
         client = self._bridge()
         reset_msg = {"type": "reset", "seed": episode_seed, "curriculum_level": self.curriculum_level}
         if difficulty is not None:
             reset_msg["difficulty"] = difficulty
+        if cover_prob is not None:
+            reset_msg["cover_prob"] = float(cover_prob)
         client.send(reset_msg)
         msg = client.recv()
         if msg.get("type") != "obs":

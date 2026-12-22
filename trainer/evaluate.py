@@ -40,7 +40,10 @@ HOLD = [4, 0, 0]
 DIST_BINS = np.arange(0, 34, 2)  # engagement distance histogram, blocks
 EPISODE_FIELDS = ["policy", "difficulty", "level", "seed", "opponent_level", "armor", "outcome", "ticks",
                   "arrows_fired", "arrows_hit", "arrows_missed", "arrows_blocked", "damage_dealt", "damage_taken",
-                  "time_to_kill_s", "mean_distance", "steps_without_target"]
+                  "time_to_kill_s", "mean_distance", "steps_without_target",
+                  # M8: cover arena and line-of-sight behaviour (los_* from the arena's per-tick counts)
+                  "cover", "los_fraction", "los_losses", "regain_ticks_mean", "reload_ticks", "hidden_reload_ticks",
+                  "opponent_path_ticks"]
 
 
 class VanillaPolicy:
@@ -95,8 +98,9 @@ class PPOPolicy:
         return [int(v) for v in action]
 
 
-def run_episode(env: SkeletonArenaEnv, policy, difficulty: str, level: int, seed: int) -> tuple[dict, list[dict], list[float]]:
-    obs, info = env.reset(seed=seed, options={"curriculum_level": level, "difficulty": difficulty})
+def run_episode(env: SkeletonArenaEnv, policy, difficulty: str, level: int, seed: int,
+                cover_prob: float = 0.0) -> tuple[dict, list[dict], list[float]]:
+    obs, info = env.reset(seed=seed, options={"curriculum_level": level, "difficulty": difficulty, "cover_prob": cover_prob})
     if info.get("mode") != policy.expected_mode:
         raise RuntimeError(f"server on port {env.port} is in mode {info.get('mode')!r}, policy {policy.name} needs "
                            f"{policy.expected_mode!r} (relaunch with the right MOD_CONFIG)")
@@ -120,6 +124,8 @@ def run_episode(env: SkeletonArenaEnv, policy, difficulty: str, level: int, seed
             no_target += 1
     win, loss = totals["kill"] > 0, totals["death"] > 0
     ticks = step_info["episode_ticks"]
+    los = step_info.get("los_stats", {})
+    lived = max(1, ticks - (1 if win or loss else 0))  # the arena counts every tick but a terminal one
     row = {
         "policy": policy.name, "difficulty": difficulty, "level": level, "seed": seed,
         "opponent_level": info["opponent"]["level"], "armor": info.get("armor"),
@@ -130,6 +136,13 @@ def run_episode(env: SkeletonArenaEnv, policy, difficulty: str, level: int, seed
         "time_to_kill_s": round(ticks / 20.0, 2) if win else "",
         "mean_distance": round(float(np.mean(distances)), 2) if distances else "",
         "steps_without_target": no_target,
+        "cover": int(bool(info.get("cover"))),
+        "los_fraction": round(los.get("los_ticks", 0) / lived, 4),
+        "los_losses": los.get("los_losses", 0),
+        "regain_ticks_mean": round(los["regain_ticks"] / los["regains"], 2) if los.get("regains") else "",
+        "reload_ticks": los.get("reload_ticks", 0),
+        "hidden_reload_ticks": los.get("hidden_reload_ticks", 0),
+        "opponent_path_ticks": step_info.get("opponent_stats", {}).get("path_ticks", 0),
     }
     shot_rows = [{"difficulty": difficulty, "level": level, "seed": seed, **s} for s in shots]
     return row, shot_rows, distances
@@ -160,13 +173,20 @@ def summarize(rows: list[dict], dist: dict) -> dict:
             "distance_hist": {"bins": DIST_BINS.tolist(), "counts": hist.tolist()},
             "fraction_steps_without_target": round(sum(r["steps_without_target"] for r in rs) /
                                                    max(1, len(dist[(difficulty, level)])), 3),
+            "cover_rate": round(sum(r["cover"] for r in rs) / n, 3),
+            "los_fraction": round(float(np.mean([r["los_fraction"] for r in rs])), 3),
+            "los_losses": round(float(np.mean([r["los_losses"] for r in rs])), 2),
+            "regain_s": round(float(np.mean(regains)) / 20.0, 2) if (regains := [r["regain_ticks_mean"] for r in rs if r["regain_ticks_mean"] != ""]) else None,
+            "hidden_reload_fraction": round(sum(r["hidden_reload_ticks"] for r in rs) / reload, 3)
+                                      if (reload := sum(r["reload_ticks"] for r in rs)) else None,
         }
     return out
 
 
 def write_markdown(summary: dict, path: Path, title: str) -> None:
     cols = ["episodes", "win_rate", "loss_rate", "timeout_rate", "hit_rate", "arrows_per_episode", "blocked_rate",
-            "damage_dealt", "damage_taken", "time_to_kill_s", "engagement_distance"]
+            "damage_dealt", "damage_taken", "time_to_kill_s", "engagement_distance",
+            "cover_rate", "los_fraction", "los_losses", "regain_s", "hidden_reload_fraction"]
     lines = [f"# {title}", "", "| difficulty | level | " + " | ".join(cols) + " |", "|---|---|" + "---|" * len(cols)]
     for s in summary.values():
         lines.append(f"| {s['difficulty']} | {s['level']} | " + " | ".join("" if s[c] is None else str(s[c]) for c in cols) + " |")
@@ -224,6 +244,8 @@ def main() -> None:
     p.add_argument("--episodes", type=int, default=500, help="per level and difficulty")
     p.add_argument("--seed-base", type=int, default=1_000_000)
     p.add_argument("--name", help="output directory name under runs/eval (default: the policy name)")
+    p.add_argument("--cover-prob", type=float, default=0.0,
+                   help="chance of a cover arena per episode (M8); 1 = every episode, 0 = the flat arena")
     a = p.parse_args()
 
     if a.policy == "ppo":
@@ -261,7 +283,7 @@ def main() -> None:
                     d, lv, seed = jobs.get_nowait()
                 except queue.Empty:
                     return
-                row, shot_rows, distances = run_episode(env, policy, d, lv, seed)
+                row, shot_rows, distances = run_episode(env, policy, d, lv, seed, a.cover_prob)
                 with lock:
                     rows.append(row)
                     shots.extend(shot_rows)
@@ -292,7 +314,7 @@ def main() -> None:
         w.writeheader()
         w.writerows(shots)
     summary = summarize(rows, dist)
-    meta = {"policy": policy.name, "episodes_per_cell": a.episodes, "seed_base": a.seed_base,
+    meta = {"policy": policy.name, "episodes_per_cell": a.episodes, "seed_base": a.seed_base, "cover_prob": a.cover_prob,
             "seconds": round(time.time() - start, 1), "servers": a.servers}
     (out / "summary.json").write_text(json.dumps({"meta": meta, "cells": summary}, indent=1))
     write_markdown(summary, out / "summary.md", f"Evaluation: {name}")

@@ -73,6 +73,28 @@ public final class RLConfig {
 	public double[] opponentJumpRate = {0.0, 0.05};
 	public double[] opponentShieldProb = {0.0, 0.6};
 	public double[] opponentReactionTicks = {0, 6};
+	/** Opponent pathfinding (cover arenas): recompute the grid path at least this often, in ticks. */
+	public int opponentRepathTicks = 10;
+
+	// Cover arenas (spec §14 M8). Ranges are [min, max] integers, sampled per episode from the episode seed.
+	/**
+	 * Probability that an episode gets a cover layout (else the flat arena). A reset message's
+	 * "cover_prob" overrides it. At 0 the cover code draws no random numbers, so flat episodes replay
+	 * exactly as before M8.
+	 */
+	public double coverProb = 0.0;
+	/** Number of pillars (1x1 or 2x2 columns). */
+	public int[] coverPillars = {8, 16};
+	/** Number of straight wall segments (1 block thick, along x or z). */
+	public int[] coverWalls = {5, 10};
+	/** Wall segment length in blocks. */
+	public int[] coverWallLength = {3, 8};
+	/** Height of every cover block column; 3 blocks hides the skeleton (eye 1.74) and can't be jumped onto. */
+	public int coverHeight = 3;
+	/** Cover is placed at least this many blocks from the arena walls (keeps a path around the edge). */
+	public int coverWallMargin = 3;
+	/** Block used for cover (any solid block id). */
+	public String coverBlock = "minecraft:stone_bricks";
 
 	/** Log each skeleton's goal list whenever its weapon goal is reassessed. */
 	public boolean logGoals = false;
@@ -147,6 +169,20 @@ public final class RLConfig {
 		}
 		if (!this.inferPolicy.equals("network") && !this.inferPolicy.equals("fixed")) {
 			throw new IllegalArgumentException("infer_policy must be network or fixed, got " + this.inferPolicy);
+		}
+		if (this.coverProb < 0.0 || this.coverProb > 1.0) {
+			throw new IllegalArgumentException("cover_prob must be in [0, 1], got " + this.coverProb);
+		}
+		for (int[] range : new int[][] {this.coverPillars, this.coverWalls, this.coverWallLength}) {
+			if (range == null || range.length != 2 || range[0] < 0 || range[0] > range[1]) {
+				throw new IllegalArgumentException("cover ranges must be [min, max] with 0 <= min <= max");
+			}
+		}
+		if (this.coverHeight < 2) {
+			throw new IllegalArgumentException("cover_height must be at least 2 (to block line of sight), got " + this.coverHeight);
+		}
+		if (this.opponentRepathTicks < 1) {
+			throw new IllegalArgumentException("opponent_repath_ticks must be at least 1");
 		}
 		if (this.fixedAction == null || this.fixedAction.length != 3) {
 			throw new IllegalArgumentException("fixed_action must have 3 entries, got " + Arrays.toString(this.fixedAction));

@@ -35,8 +35,8 @@ public final class RLConfig {
 	public int retreatPathDistance = 16;
 	/** Speed modifier for pathfinding moves (approach without line of sight, blocked retreat). Vanilla uses 1.0. */
 	public double pathSpeed = 1.0;
-	/** Infer mode policy: "onnx" (the trained policy) or "fixed" (always fixed_action; for hook tests). */
-	public String inferPolicy = "onnx";
+	/** Infer mode policy: "network" (the trained policy) or "fixed" (always fixed_action; for hook tests). */
+	public String inferPolicy = "network";
 	/**
 	 * Action used by the fixed policy (infer_policy "fixed"), [movement, fire, lead bin].
 	 * Default: strafe left, release when drawn, lead 0.5 s.
@@ -81,17 +81,17 @@ public final class RLConfig {
 	/** Log every hit taken or dealt by a player (M4 fake-vs-real comparison). */
 	public boolean logPlayerHits = false;
 	/**
-	 * Infer mode: ONNX policy file, relative to the game's config directory. Empty = the policy bundled
-	 * in the mod jar (rlskeletons/policy.onnx).
+	 * Infer mode: policy network file (policy.json from trainer/export_onnx.py), relative to the game's
+	 * config directory. Empty = the policy bundled in the mod jar (rlskeletons/policy.json).
 	 */
 	public String policyFile = "";
 	/**
 	 * Infer mode, evaluation only: also run the arena and bridge (needs Carpet), so trainer/evaluate.py
-	 * can measure the ONNX policy on the same seeds as training-time evaluation. Python's actions are
-	 * ignored; the skeleton is driven by the ONNX policy.
+	 * can measure the policy network on the same seeds as training-time evaluation. Python's actions are
+	 * ignored; the skeleton is driven by the policy network.
 	 */
 	public boolean inferArena = false;
-	/** Log ONNX policy activity (periodic batch summaries). */
+	/** Log policy network activity (periodic batch summaries). */
 	public boolean logPolicy = false;
 	/** Log the opponent controller's per-episode statistics. */
 	public boolean logOpponent = false;
@@ -145,8 +145,8 @@ public final class RLConfig {
 				throw new IllegalArgumentException("opponent parameter ranges must be [min, max]");
 			}
 		}
-		if (!this.inferPolicy.equals("onnx") && !this.inferPolicy.equals("fixed")) {
-			throw new IllegalArgumentException("infer_policy must be onnx or fixed, got " + this.inferPolicy);
+		if (!this.inferPolicy.equals("network") && !this.inferPolicy.equals("fixed")) {
+			throw new IllegalArgumentException("infer_policy must be network or fixed, got " + this.inferPolicy);
 		}
 		if (this.fixedAction == null || this.fixedAction.length != 3) {
 			throw new IllegalArgumentException("fixed_action must have 3 entries, got " + Arrays.toString(this.fixedAction));

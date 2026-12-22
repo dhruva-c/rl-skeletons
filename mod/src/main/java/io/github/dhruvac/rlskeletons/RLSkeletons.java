@@ -4,14 +4,15 @@ import io.github.dhruvac.rlskeletons.ai.Action;
 import io.github.dhruvac.rlskeletons.ai.BridgePolicy;
 import io.github.dhruvac.rlskeletons.arena.ArenaManager;
 import io.github.dhruvac.rlskeletons.ai.FixedActionPolicy;
-import io.github.dhruvac.rlskeletons.ai.OnnxModel;
-import io.github.dhruvac.rlskeletons.ai.OnnxPolicy;
+import io.github.dhruvac.rlskeletons.ai.MlpModel;
+import io.github.dhruvac.rlskeletons.ai.NetworkPolicy;
 import io.github.dhruvac.rlskeletons.ai.SkeletonPolicy;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
 import io.github.dhruvac.rlskeletons.diag.PlayerHitLogger;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
@@ -24,7 +25,7 @@ public class RLSkeletons implements ModInitializer {
 	public static final String MOD_ID = "rlskeletons";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	private static final String BUNDLED_POLICY = "/rlskeletons/policy.onnx";
+	private static final String BUNDLED_POLICY = "/rlskeletons/policy.json";
 
 	private static RLConfig config;
 	private static SkeletonPolicy policy;
@@ -46,7 +47,7 @@ public class RLSkeletons implements ModInitializer {
 		} else if (mode == RLConfig.Mode.INFER) {
 			policy = config.inferPolicy.equals("fixed")
 				? new FixedActionPolicy(Action.of(config.fixedAction))
-				: loadOnnxPolicy(); // null if unusable: skeletons then keep vanilla AI
+				: loadNetworkPolicy(); // null if unusable: skeletons then keep vanilla AI
 		}
 		rlGoalEnabled = mode != RLConfig.Mode.VANILLA && policy != null;
 
@@ -63,8 +64,8 @@ public class RLSkeletons implements ModInitializer {
 				throw new UncheckedIOException("Could not open bridge port " + config.bridgePort, e);
 			}
 		}
-		if (policy instanceof OnnxPolicy onnx) {
-			onnx.register(); // after the arena: its end-of-tick handler must run after the arena's (see OnnxPolicy)
+		if (policy instanceof NetworkPolicy network) {
+			network.register(); // after the arena: its end-of-tick handler must run after the arena's (see NetworkPolicy)
 		}
 		if (config.logPlayerHits) {
 			new PlayerHitLogger().register();
@@ -77,8 +78,8 @@ public class RLSkeletons implements ModInitializer {
 			config.mode, config.decisionInterval, policy, rlGoalEnabled, arena);
 	}
 
-	/** Loads and checks the ONNX policy; logs and returns null if it can't be used. */
-	private static @Nullable OnnxPolicy loadOnnxPolicy() {
+	/** Loads and checks the trained policy network; logs and returns null if it can't be used. */
+	private static @Nullable NetworkPolicy loadNetworkPolicy() {
 		String source = config.policyFile.isEmpty() ? "bundled " + BUNDLED_POLICY : config.policyFile;
 		try {
 			byte[] bytes;
@@ -92,13 +93,12 @@ public class RLSkeletons implements ModInitializer {
 			} else {
 				bytes = Files.readAllBytes(FabricLoader.getInstance().getConfigDir().resolve(config.policyFile));
 			}
-			OnnxModel model = new OnnxModel(bytes, config.obsMode);
-			OnnxPolicy onnx = new OnnxPolicy(model, config);
-			LOGGER.info("Loaded ONNX policy from {} ({} bytes, {} steps, checks passed)", source, bytes.length, model.metadata().get("timesteps"));
-			return onnx;
-		} catch (Exception | LinkageError e) {
-			// LinkageError: ONNX Runtime has no native library for this platform
-			LOGGER.error("Could not load the ONNX policy from {}; bow skeletons keep vanilla AI", source, e);
+			MlpModel model = new MlpModel(new String(bytes, StandardCharsets.UTF_8), config.obsMode);
+			NetworkPolicy network = new NetworkPolicy(model, config);
+			LOGGER.info("Loaded policy network from {} ({}, {} bytes, {} steps, checks passed)", source, model, bytes.length, model.metadata().get("timesteps"));
+			return network;
+		} catch (Exception e) {
+			LOGGER.error("Could not load the policy network from {}; bow skeletons keep vanilla AI", source, e);
 			return null;
 		}
 	}

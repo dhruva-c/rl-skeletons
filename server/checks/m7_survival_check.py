@@ -1,4 +1,4 @@
-"""Milestone 7 check: in a normal survival world, bow skeletons run the bundled ONNX policy, with no
+"""Milestone 7 check: in a normal survival world, bow skeletons run the bundled policy network, with no
 Carpet and no Python involved (spec §14 M7).
 
     python3 server/checks/m7_survival_check.py
@@ -8,9 +8,9 @@ world (default world type), difficulty Hard, and the mod's *default* config (mod
 Then, over RCON: a stone platform in the sky (away from terrain), a stationary iron golem (NoAI; vanilla
 skeletons target iron golems) and three skeletons from a plain /summon, which equips them like a natural
 spawn (with a bow). Checks:
-  1. the server runs without Carpet and the mod loaded the bundled ONNX policy (checks passed), no arena
+  1. the server runs without Carpet and the mod loaded the bundled policy network (checks passed), no arena
   2. each skeleton's goal list has RLSkeletonGoal and no RangedBowAttackGoal
-  3. the ONNX policy makes decisions for the skeletons, and they shoot the golem
+  3. the policy network makes decisions for the skeletons, and they shoot the golem
   4. no Python process is connected (the bridge port is closed)
 """
 import json
@@ -84,9 +84,9 @@ def main() -> int:
         mods = re.search(r"Loading \d+ mods:(.*?)\n\[", log, re.S)
         check("server runs without Carpet", mods is not None and "carpet" not in mods.group(1).lower() and "rlskeletons" in mods.group(1),
               "mods: " + ", ".join(sorted(set(re.findall(r"- (\S+) ", mods.group(1) if mods else "")))))
-        loaded = re.search(r"Loaded ONNX policy from (.*)", log)
+        loaded = re.search(r"Loaded policy network from (.*)", log)
         mode = re.search(r"RL Skeletons loaded: (.*)", log)
-        check("bundled ONNX policy loaded and self-checked", loaded is not None and "checks passed" in loaded.group(1), loaded.group(1) if loaded else "")
+        check("bundled policy network loaded and self-checked", loaded is not None and "checks passed" in loaded.group(1), loaded.group(1) if loaded else "")
         check("default config: mode infer, RL goal on, no arena", mode is not None and "mode=infer" in mode.group(1)
               and "rl_goal=true" in mode.group(1) and "arena=false" in mode.group(1), mode.group(1) if mode else "")
         with socket.socket() as s:
@@ -122,14 +122,14 @@ def main() -> int:
               f"{len(shots)} shots in 15 s, golem health {start_health} -> {end_health}, skeletons alive {alive}")
         r.cmd("stop")
         proc.wait(timeout=60)
-        total = re.search(r"ONNX policy: (\d+) decisions in (\d+) batches", LOG.read_text())
+        total = re.search(r"Policy network: (\d+) decisions in (\d+) batches", LOG.read_text())
         # 3 skeletons x 300 ticks / decision_interval 4 = 225 if all had a target the whole time; they
         # acquire the golem a few ticks after spawning. Each skeleton keeps its own decision clock (as in a
         # training episode), so skeletons due on the same tick share a batch, but most ticks have one.
-        check("ONNX policy keeps deciding for the skeletons", total is not None and int(total.group(1)) >= 100,
+        check("policy network keeps deciding for the skeletons", total is not None and int(total.group(1)) >= 100,
               f"{total.group(1)} decisions in {total.group(2)} batches" if total else "no summary")
-        crashed = "Exception" in LOG.read_text()[offset:] and "ONNX" in LOG.read_text()[offset:]
-        check("no ONNX errors in the log", not crashed)
+        crashed = any(s in LOG.read_text() for s in ("Policy network failed", "Could not load the policy network"))
+        check("no policy network errors in the log", not crashed)
     finally:
         if proc.poll() is None:
             proc.terminate()

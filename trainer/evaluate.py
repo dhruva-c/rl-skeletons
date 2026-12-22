@@ -11,7 +11,7 @@ seed_base + L * 100000 + k, on both difficulties. Writes to runs/eval/<name>/:
 Trained policy (servers in train mode, e.g. server/launch.sh 4):
     .venv/bin/python evaluate.py --policy ppo --model ../runs/<run>/model.zip --servers 4 --name <run>
 
-Deployed ONNX policy (servers in infer mode with the arena on; the mod jar's bundled policy.onnx):
+Deployed policy network (servers in infer mode with the arena on; the mod jar's bundled policy.json):
     MOD_CONFIG=$PWD/server/infer_eval_mod_config.json server/launch.sh 4
     cd trainer && .venv/bin/python evaluate.py --policy infer --servers 4 --name <run>_infer
 
@@ -53,7 +53,7 @@ class VanillaPolicy:
 
 
 class InferPolicy:
-    """Servers in infer mode with infer_arena: the mod's ONNX policy drives the skeleton (no Python
+    """Servers in infer mode with infer_arena: the mod's policy network drives the skeleton (no Python
     policy); the actions sent here are ignored. Measures the deployed policy itself."""
     name = "infer"
     expected_mode = "infer"
@@ -216,7 +216,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--policy", choices=["vanilla", "ppo", "infer"], default="vanilla",
                    help="vanilla: servers in vanilla mode; ppo: servers in train mode, actions from --model; "
-                        "infer: servers in infer mode (infer_arena), actions from the mod's ONNX policy")
+                        "infer: servers in infer mode (infer_arena), actions from the mod's policy network")
     p.add_argument("--model", help="for --policy ppo: runs/<name>/model.zip or a checkpoint .zip")
     p.add_argument("--servers", type=int, default=4)
     p.add_argument("--levels", default="1,2,3,4,5")

@@ -19,7 +19,7 @@ A Fabric mod for Minecraft Java Edition that replaces the vanilla skeleton's bow
 - **Minecraft:** the newest release that **both Fabric API and Carpet** support today. Check both projects' current releases, pick the version, and pin it (mod, server, Carpet, Fabric API, Loom). Never upgrade mid-project. Record the version and its mappings in `docs/DECISIONS.md`.
 - **Mod:** Java (JDK version required by that Minecraft version), Gradle, Fabric Loom, from the official Fabric example mod template. Mixins for vanilla overrides.
 - **Opponent:** Carpet mod fake players (server-side only, training servers only; the shipped mod must not depend on Carpet).
-- **Inference in the mod:** ONNX Runtime for Java (`com.microsoft.onnxruntime:onnxruntime`), bundled with the mod.
+- **Inference in the mod:** ONNX Runtime for Java (`com.microsoft.onnxruntime:onnxruntime`), bundled with the mod. *(Changed 2026-12-22: plain-Java MLP reading `policy.json`, to keep the jar small; see DECISIONS.md.)*
 - **Trainer:** Python 3.11+, `gymnasium`, `stable-baselines3`, `torch`, `onnx`, `tensorboard`. Use a virtual environment (`uv` or `venv`), with pinned versions in `trainer/requirements.txt` or `pyproject.toml`.
 - **Machine:** Apple M4 MacBook, 10 CPU cores, 24 GB RAM, macOS. Everything runs on CPU (no MPS/GPU).
 
@@ -77,7 +77,7 @@ Other config: `decision_interval` (default 4), `bridge_port`, `obs_mode` (`vanil
 - **`OpponentController`** (train/vanilla): drives the Carpet fake player each tick (§8).
 - **`ArrowTracker`**: tags each fired arrow with its shooter; reports a hit (with damage) or a miss (lands in a block or despawns without hitting the target).
 - **`EnvBridge`** (train): TCP server on `bridge_port`, lockstep protocol (§10).
-- **`OnnxPolicy`** (infer): loads `policy.onnx` from the mod's resources or config dir; batches all skeletons' observations per tick.
+- **`OnnxPolicy`** (infer; now `NetworkPolicy` running `policy.json` in plain Java, see DECISIONS.md 2026-12-22): loads `policy.onnx` from the mod's resources or config dir; batches all skeletons' observations per tick.
 
 ## 6. Observation (OBS_DIM = 44)
 

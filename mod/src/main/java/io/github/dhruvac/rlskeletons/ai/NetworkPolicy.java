@@ -1,6 +1,5 @@
 package io.github.dhruvac.rlskeletons.ai;
 
-import ai.onnxruntime.OrtException;
 import io.github.dhruvac.rlskeletons.RLSkeletons;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
 import io.github.dhruvac.rlskeletons.obs.ObservationBuilder;
@@ -16,7 +15,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
 
 /**
- * Infer mode (spec §5.2): every RL skeleton's actions come from the bundled ONNX actor, no Python.
+ * Infer mode (spec §5.2): every RL skeleton's actions come from the bundled trained actor
+ * (policy.json, evaluated by MlpModel in plain Java), no Python.
  *
  * Timing copies training exactly. In training the arena builds the observation at the end of a server
  * tick (after the opponent controller has acted), every decision_interval ticks counted from the
@@ -30,7 +30,7 @@ import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
  * until it is removed or dies. Its decision clock, last action and line-of-sight counter carry over
  * when it loses and regains a target, as they do in a training episode.
  */
-public final class OnnxPolicy implements SkeletonPolicy {
+public final class NetworkPolicy implements SkeletonPolicy {
 	private static final class Tracked {
 		final AbstractSkeleton mob;
 		final ObservationBuilder observations;
@@ -44,13 +44,13 @@ public final class OnnxPolicy implements SkeletonPolicy {
 		}
 	}
 
-	private final OnnxModel model;
+	private final MlpModel model;
 	private final RLConfig config;
 	private final Map<AbstractSkeleton, Tracked> tracked = new IdentityHashMap<>();
 	private long decisions;
 	private long batches;
 
-	public OnnxPolicy(OnnxModel model, RLConfig config) {
+	public NetworkPolicy(MlpModel model, RLConfig config) {
 		this.model = model;
 		this.config = config;
 	}
@@ -59,7 +59,7 @@ public final class OnnxPolicy implements SkeletonPolicy {
 		ServerTickEvents.END_SERVER_TICK.register(this::onEndTick);
 		ServerLifecycleEvents.SERVER_STOPPED.register(s -> {
 			if (this.config.logPolicy) {
-				RLSkeletons.LOGGER.info("ONNX policy: {} decisions in {} batches", this.decisions, this.batches);
+				RLSkeletons.LOGGER.info("Policy network: {} decisions in {} batches", this.decisions, this.batches);
 			}
 			this.tracked.clear();
 		});
@@ -118,8 +118,8 @@ public final class OnnxPolicy implements SkeletonPolicy {
 		Action[] actions;
 		try {
 			actions = this.model.act(obs.toArray(new float[0][]));
-		} catch (OrtException | RuntimeException e) {
-			RLSkeletons.LOGGER.error("ONNX policy failed; skeletons hold their last action this tick", e);
+		} catch (RuntimeException e) {
+			RLSkeletons.LOGGER.error("Policy network failed; skeletons hold their last action this tick", e);
 			return;
 		}
 		for (int i = 0; i < actions.length; i++) {
@@ -128,13 +128,13 @@ public final class OnnxPolicy implements SkeletonPolicy {
 		this.decisions += actions.length;
 		this.batches++;
 		if (this.config.logPolicy && this.batches % 200 == 1) {
-			RLSkeletons.LOGGER.info("ONNX policy: batch of {} (tracked {}), e.g. skeleton #{} -> {}; {} decisions so far",
+			RLSkeletons.LOGGER.info("Policy network: batch of {} (tracked {}), e.g. skeleton #{} -> {}; {} decisions so far",
 				actions.length, this.tracked.size(), batch.getFirst().mob.getId(), actions[0], this.decisions);
 		}
 	}
 
 	@Override
 	public String toString() {
-		return "OnnxPolicy[" + this.model.metadata().get("source_model") + " @ " + this.model.metadata().get("timesteps") + " steps]";
+		return "NetworkPolicy[" + this.model + ", " + this.model.metadata().get("source_model") + " @ " + this.model.metadata().get("timesteps") + " steps]";
 	}
 }

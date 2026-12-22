@@ -1,21 +1,29 @@
 # Deployed policy in infer mode (M7)
 
 Policy: `runs/l5ft/model.zip` (41.0M steps), exported with `trainer/export_onnx.py` to
-`mod/src/main/resources/rlskeletons/policy.onnx` (38 KB) and bundled in the mod jar.
+`mod/src/main/resources/rlskeletons/policy.json` (90 KB) and bundled in the mod jar (118 KB in total).
+
+**Update 2026-12-22:** the mod first ran the policy with ONNX Runtime (`policy.onnx`, 57 MB jar). It now
+evaluates the same network in plain Java (`ai/MlpModel`; see DECISIONS.md, "M7 follow-up"). All checks were
+re-run: the export check below includes the numpy copy of the Java math, the infer evaluation gives
+**5,000 / 5,000 episodes identical to the ONNX Runtime run** (so the comparison with PyTorch below is
+unchanged), and the survival check passes 8 / 8. The numbers below that changed are marked.
 
 ## Export check (ONNX vs. PyTorch)
 
 40,001 observations (20,000 uniform in [−1, 1], 20,000 random 0/1, all-zeros): max |ONNX − PyTorch|
 logit difference 7.5e-5 (logits reach ~55), max log-prob difference vs. SB3's own distribution 1.3e-4,
-**argmax agreement with SB3 `predict(deterministic=True)` 100%**. Five of these inputs and their expected
-logits are stored in the model's metadata; the mod re-runs them when it loads the model.
+**argmax agreement with SB3 `predict(deterministic=True)` 100%**. The numpy copy of the Java math
+(`policy.json`): max logit difference 8.0e-5, log-prob difference 1.35e-4, argmax agreement 100%.
+Five of these inputs and their expected logits are stored in `policy.json`; the mod re-runs them when it
+loads the policy.
 
 ## Infer mode vs. training-time evaluation
 
 Same 5,000 seeds as `vanilla_baseline.md` (500 per level and difficulty), 4 servers.
 - `--policy ppo`: servers in train mode, actions from the PyTorch model in Python.
 - `--policy infer`: servers in infer mode with the arena on (`infer_arena`), actions from the bundled
-  ONNX model inside the mod; Python only resets episodes and records results.
+  policy network inside the mod; Python only resets episodes and records results.
 
 **4,984 / 5,000 episodes are identical** (every tick: outcome, length, every arrow, damage, distance).
 All 16 that differ are episodes in which the skeleton lost its target (beyond the 16-block follow range).
@@ -49,7 +57,9 @@ These numbers replace the ones in `ppo_l5ft.md`, which were measured before two 
 Normal world generation, Hard, the mod's default config (mode infer, bundled policy), no Carpet in the
 mods folder, no Python running, bridge port closed. Three skeletons from a plain `/summon` (equipped
 like natural spawns) and a stationary iron golem: all three got `RLSkeletonGoal` (never the vanilla bow
-goal), the ONNX policy made 150 decisions in 15 s, and the skeletons fired 14 arrows (golem 100 → 48 HP).
+goal), the policy made 150 decisions in 15 s with ONNX Runtime and the skeletons fired 14 arrows
+(golem 100 → 48 HP); re-run with the plain-Java network: 223 decisions, 21 shots (golem 100 → 69 HP).
+The counts vary run to run because the survival world isn't seeded.
 
-Inference cost: ~8 µs per decision (ONNX Runtime, one thread, batch of 1; 9 µs for a batch of 16),
-against a 50,000 µs tick.
+Inference cost: **~3.9 µs per decision in plain Java** (batch of 1, after JIT warm-up), previously
+~8 µs with ONNX Runtime (one thread, batch of 1), against a 50,000 µs tick.

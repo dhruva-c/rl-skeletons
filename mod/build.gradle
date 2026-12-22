@@ -41,11 +41,6 @@ dependencies {
 	// but never a dependency of the built jar (spec §2).
 	compileOnly "maven.modrinth:carpet:${project.carpet_version}"
 	localRuntime "maven.modrinth:carpet:${project.carpet_version}"
-
-	// ONNX Runtime runs the trained policy in infer mode (spec §2). Bundled in the mod jar (jar-in-jar);
-	// its jar carries the native libraries for Windows, macOS and Linux.
-	implementation "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
-	include "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
 }
 
 processResources {

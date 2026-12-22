@@ -8,6 +8,7 @@ import io.github.dhruvac.rlskeletons.ai.RLSkeletonAccess;
 import io.github.dhruvac.rlskeletons.ai.RLSkeletonGoal;
 import io.github.dhruvac.rlskeletons.bridge.EnvBridge;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
+import io.github.dhruvac.rlskeletons.obs.MotionTracker;
 import io.github.dhruvac.rlskeletons.obs.ObservationBuilder;
 import java.io.IOException;
 import java.util.Set;
@@ -454,6 +455,7 @@ public final class ArenaManager {
 		// this the first observation's target_on_ground depended on whether the opponent was airborne when the
 		// previous episode ended, so an episode's replay depended on the one before it.
 		opp.setOnGround(true);
+		MotionTracker.reset(opp);
 	}
 
 	// ---------------------------------------------------------------- events

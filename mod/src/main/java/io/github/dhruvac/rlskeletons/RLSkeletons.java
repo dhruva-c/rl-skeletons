@@ -9,6 +9,7 @@ import io.github.dhruvac.rlskeletons.ai.NetworkPolicy;
 import io.github.dhruvac.rlskeletons.ai.SkeletonPolicy;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
 import io.github.dhruvac.rlskeletons.diag.PlayerHitLogger;
+import io.github.dhruvac.rlskeletons.obs.MotionTracker;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -51,6 +52,8 @@ public class RLSkeletons implements ModInitializer {
 		}
 		rlGoalEnabled = mode != RLConfig.Mode.VANILLA && policy != null;
 
+		// Before the arena and the policy network: their end-of-tick observations read its velocities.
+		MotionTracker.register();
 		boolean arena = mode == RLConfig.Mode.TRAIN || mode == RLConfig.Mode.VANILLA || (mode == RLConfig.Mode.INFER && config.inferArena);
 		arenaActive = arena;
 		if (arena) {

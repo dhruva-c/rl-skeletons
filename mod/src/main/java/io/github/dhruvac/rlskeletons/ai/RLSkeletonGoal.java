@@ -2,6 +2,7 @@ package io.github.dhruvac.rlskeletons.ai;
 
 import io.github.dhruvac.rlskeletons.RLSkeletons;
 import io.github.dhruvac.rlskeletons.config.RLConfig;
+import io.github.dhruvac.rlskeletons.obs.MotionTracker;
 import java.util.EnumSet;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -133,9 +134,8 @@ public class RLSkeletonGoal extends Goal {
 	private void fire(LivingEntity target) {
 		int pullTime = this.mob.getTicksUsingItem();
 		this.mob.stopUsingItem();
-		// Target velocity from the last tick's movement, which works for any entity (a server-side
-		// player's deltaMovement is not its real motion).
-		Vec3 velocity = new Vec3(target.getX() - target.xo, target.getY() - target.yo, target.getZ() - target.zo);
+		// Target velocity: its movement since the end of the last tick (see MotionTracker; x - xo is ~0 for real players).
+		Vec3 velocity = MotionTracker.velocitySinceLastTick(target);
 		float leadTicks = this.action.leadSeconds() * 20.0F;
 		RLSkeletonAccess aim = (RLSkeletonAccess) this.mob;
 		this.lastShotLeadSeconds = this.action.leadSeconds(); // set before the arrow spawns (the arena reads it then)

@@ -73,7 +73,8 @@ public final class ObservationBuilder {
 		o[1] = s(ry, 32);
 		o[2] = s(rx * lx + rz * lz, 32);
 		o[3] = s(Math.sqrt(rx * rx + ry * ry + rz * rz), 32);
-		double vx = target.getX() - target.xo, vy = target.getY() - target.yo, vz = target.getZ() - target.zo;
+		Vec3 v = MotionTracker.velocity(target); // not x - xo: wrong for real players (see MotionTracker)
+		double vx = v.x, vy = v.y, vz = v.z;
 		o[4] = s(vx * fx + vz * fz, 0.5);
 		o[5] = s(vy, 0.5);
 		o[6] = s(vx * lx + vz * lz, 0.5);

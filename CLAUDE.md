@@ -45,6 +45,7 @@ A Fabric mod for Minecraft Java Edition that replaces the vanilla skeleton's bow
 - Evaluate the deployed policy inside the mod: `MOD_CONFIG=$PWD/server/infer_eval_mod_config.json server/launch.sh 4 && cd trainer && .venv/bin/python evaluate.py --policy infer --servers 4 --name <name>_infer`
 - M7 survival-world check (no Carpet, no Python; uses instance ports 0): `python3 server/checks/m7_survival_check.py`
 - Cover arenas (M8): add `--cover-prob P` to `train.py` or `evaluate.py` (fraction of episodes with a cover layout; 0 = flat arena, the default). Layout settings `cover_*` in the mod config
+- M8 training (stronger shield opponent): `MOD_CONFIG=$PWD/server/m8_train_mod_config.json server/launch.sh 4 && cd trainer && caffeinate -i .venv/bin/python train.py --servers 4 --curriculum 5 --load ../runs/l5ft/model.zip --learning-rate 1e-4 --cover-prob 0.7 --total-timesteps 12000000 --run-name m8` (results: `docs/results/m8_training.md`)
 - TensorBoard: `tensorboard --logdir runs/`
 
 ## Environment

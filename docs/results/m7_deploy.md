@@ -1,5 +1,7 @@
 # Deployed policy in infer mode (M7)
 
+> The bundled policy is now `runs/m8` (M8, cover training); its deployment checks are in `m8_training.md`. This page records the `l5ft` deployment.
+
 Policy: `runs/l5ft/model.zip` (41.0M steps), exported with `trainer/export_onnx.py` to
 `mod/src/main/resources/rlskeletons/policy.json` (90 KB) and bundled in the mod jar (118 KB in total).
 

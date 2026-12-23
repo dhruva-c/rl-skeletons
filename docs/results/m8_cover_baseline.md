@@ -1,5 +1,9 @@
 # M8 cover arenas: baseline before cover training
 
+> **Superseded numbers:** these layouts came from the cover RNG before its seed-mixing fix (see
+> `DECISIONS.md`, 2026-12-22, M8 training setup). The same comparison on the fixed layouts, plus the
+> trained policy, is in `m8_training.md`. The conclusions are unchanged.
+
 Every episode in a cover arena (`evaluate.py --cover-prob 1`), the same 5,000 seeds as the flat
 evaluations (500 per level and difficulty). Vanilla = `server/vanilla_mod_config.json`; policy = the
 deployed `l5ft` network in infer mode (never trained with cover). Cover defaults: 8–16 pillars (1×1 or

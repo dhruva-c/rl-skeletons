@@ -44,6 +44,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -447,7 +448,9 @@ public final class ArenaManager {
 		if (this.coverProb <= 0.0) {
 			return;
 		}
-		RandomSource coverRng = RandomSource.create(this.seed ^ 0x636F766572L); // "cover"
+		// Hash the seed first: LegacyRandomSource is an LCG whose first output barely changes between
+		// consecutive seeds, so an unmixed seed gave every episode in a block the same cover decision.
+		RandomSource coverRng = RandomSource.create(RandomSupport.mixStafford13(this.seed ^ 0x636F766572L)); // "cover"
 		if (coverRng.nextDouble() >= this.coverProb) {
 			return;
 		}

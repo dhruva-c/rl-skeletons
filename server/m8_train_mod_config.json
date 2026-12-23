@@ -1,0 +1,15 @@
+{
+  "mode": "train",
+  "decision_interval": 4,
+  "obs_mode": "vanilla",
+  "curriculum_level": 1,
+  "difficulty": "hard",
+  "episode_timeout_ticks": 1200,
+  "seed": 0,
+  "speed_mode": "sprint",
+  "opponent_shield_prob": [
+    0.2,
+    0.9
+  ],
+  "opponent_shield_min_distance": 3.5
+}
